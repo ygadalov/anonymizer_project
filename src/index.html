@@ -99,6 +99,9 @@
       <label class="btn secondary"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="profileFile1" accept=".json,application/json" hidden></label>
       <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по столбцам, лист, строка заголовков и флажки. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
       <span class="small muted" id="pendingInfo"></span>
+      <label class="btn secondary ai-profile-entry"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="aiLoadProfileFirst" accept=".json,application/json" hidden></label>
+      <button class="info-tip ai-profile-entry" type="button" aria-label="О настройках для ИИ"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Выберите JSON, сохранённый в режиме «Для ИИ». Можно загрузить его до книги. Redact проверит заголовки и порядок столбцов перед применением.</span></button>
+      <span class="small muted ai-profile-entry" id="aiPendingProfile" role="status"></span>
       <span class="spacer"></span>
       <button class="btn danger hidden" id="btnClear" title="Убрать файл, настройки столбцов и предпросмотр, чтобы начать с другим файлом. Общие параметры шага 3 сохраняются"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
     </div>

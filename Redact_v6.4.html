@@ -701,7 +701,9 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 .ai-mode #step2 > :not(.h2):not(.row-controls:first-of-type),
 .ai-mode #step2 .toolbar, .ai-mode #step2 .chk.table-only,
 .ai-mode #step3, .ai-mode #step4,
-.ai-mode .settings-line > :not(#btnClear) { display:none; }
+.ai-mode .settings-line > :not(#btnClear):not(.ai-profile-entry),
+#modeRedact:not(.ai-mode) .ai-profile-entry,
+#aiPendingProfile:empty { display:none; }
 #modeRedact > .row-controls { margin-bottom:var(--space-4); }
 #aiTable { margin-bottom:var(--space-4); }
 
@@ -817,6 +819,9 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
       <label class="btn secondary"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="profileFile1" accept=".json,application/json" hidden></label>
       <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по столбцам, лист, строка заголовков и флажки. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
       <span class="small muted" id="pendingInfo"></span>
+      <label class="btn secondary ai-profile-entry"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="aiLoadProfileFirst" accept=".json,application/json" hidden></label>
+      <button class="info-tip ai-profile-entry" type="button" aria-label="О настройках для ИИ"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Выберите JSON, сохранённый в режиме «Для ИИ». Можно загрузить его до книги. Redact проверит заголовки и порядок столбцов перед применением.</span></button>
+      <span class="small muted ai-profile-entry" id="aiPendingProfile" role="status"></span>
       <span class="spacer"></span>
       <button class="btn danger hidden" id="btnClear" title="Убрать файл, настройки столбцов и предпросмотр, чтобы начать с другим файлом. Общие параметры шага 3 сохраняются"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
     </div>
@@ -6082,14 +6087,36 @@ const SafeXlsx = (() => {
       $('aiRulesInfo').textContent='Настройки текущего листа сохранены. Контрольные слова и пароль в файл не входят.';
     } catch { $('aiRulesInfo').textContent='Не удалось сохранить настройки.'; }
   };
-  $('aiLoadProfile').onchange=async e=>{
-    const file=e.target.files[0], current=state, currentRevision=revision;
+  let pendingProfile, profileRequest=0;
+  async function loadProfile(e) {
+    const file=e.target.files[0];
     e.target.value='';
     if(!file) return;
+    const request=++profileRequest;
+    pendingProfile=null;
+    $('aiPendingProfile').textContent='';
     try {
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
-      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode)) throw Error();
+      if(request!==profileRequest) return;
+      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode))
+        throw Error();
+      pendingProfile={data:p,name:file.name};
+      applyPendingProfile();
+    } catch {
+      if(request===profileRequest) $('aiPendingProfile').textContent='Выберите JSON, сохранённый в режиме «Для ИИ».';
+    }
+  }
+  $('aiLoadProfile').onchange=$('aiLoadProfileFirst').onchange=loadProfile;
+  async function applyPendingProfile() {
+    const pending=pendingProfile;
+    if(!pending) return;
+    if(!areaMode || !state) {
+      $('aiPendingProfile').textContent='Настройки загружены: '+pending.name+'. Откройте видимый лист XLSX.';
+      return;
+    }
+    const p=pending.data, current=state, currentRevision=revision;
+    try {
       if(p.mode==='free' || p.version===1) {
       if(typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
       const bounds=p.range.trim().toUpperCase().split(':');
@@ -6115,7 +6142,8 @@ const SafeXlsx = (() => {
           actions.set(c,{action,header:p.version===3?header:action==='keep'?'keep':'neutral',label:p.version===3?label:''});
         }
       } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
-      if(state!==current || revision!==currentRevision) return;
+      if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
+      pendingProfile=null;
       if(state.mode!==p.mode) document.querySelector('input[name=sheetMode][value='+p.mode+']').click();
       if(p.mode==='table') {
         if(state.an.headerRow!==p.header) {
@@ -6126,17 +6154,18 @@ const SafeXlsx = (() => {
       } else { $('safeText').value=p.text; $('safeValues').value=p.values; }
       if(p.mode==='free') { $('safeRange').value=p.range; $('safeExclude').value=p.exclude; }
       reset();
-      $('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
+      $('aiPendingProfile').textContent=$('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
     } catch(err) {
-      $('aiRulesInfo').textContent=/^(Заголовки|В профиле)/.test(err.message)?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
+      if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
+      $('aiPendingProfile').textContent=$('aiRulesInfo').textContent=/^(Заголовки|В профиле)/.test(err.message)?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
     }
   };
   window.addEventListener('redact-loading',()=>{
     loading=true;areaMode=null;book=state=null;show('safeExport',false);reset();show('safeSettings',false);
     for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
   });
-  window.addEventListener('redact-sheet',()=>{loading=false;refresh();});
-  for(const id of ['destAI','destInternal']) $(id).onchange=refresh;
+  window.addEventListener('redact-sheet',()=>{loading=false;refresh();applyPendingProfile();});
+  for(const id of ['destAI','destInternal']) $(id).onchange=()=>{refresh();applyPendingProfile();};
   function position(address) {
     const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(address);
     if (!m) throw new Error('Введите адрес в формате B2 или B2:D20');

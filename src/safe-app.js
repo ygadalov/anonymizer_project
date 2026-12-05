@@ -334,14 +334,36 @@
       $('aiRulesInfo').textContent='Настройки текущего листа сохранены. Контрольные слова и пароль в файл не входят.';
     } catch { $('aiRulesInfo').textContent='Не удалось сохранить настройки.'; }
   };
-  $('aiLoadProfile').onchange=async e=>{
-    const file=e.target.files[0], current=state, currentRevision=revision;
+  let pendingProfile, profileRequest=0;
+  async function loadProfile(e) {
+    const file=e.target.files[0];
     e.target.value='';
     if(!file) return;
+    const request=++profileRequest;
+    pendingProfile=null;
+    $('aiPendingProfile').textContent='';
     try {
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
-      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode)) throw Error();
+      if(request!==profileRequest) return;
+      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode))
+        throw Error();
+      pendingProfile={data:p,name:file.name};
+      applyPendingProfile();
+    } catch {
+      if(request===profileRequest) $('aiPendingProfile').textContent='Выберите JSON, сохранённый в режиме «Для ИИ».';
+    }
+  }
+  $('aiLoadProfile').onchange=$('aiLoadProfileFirst').onchange=loadProfile;
+  async function applyPendingProfile() {
+    const pending=pendingProfile;
+    if(!pending) return;
+    if(!areaMode || !state) {
+      $('aiPendingProfile').textContent='Настройки загружены: '+pending.name+'. Откройте видимый лист XLSX.';
+      return;
+    }
+    const p=pending.data, current=state, currentRevision=revision;
+    try {
       if(p.mode==='free' || p.version===1) {
       if(typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
       const bounds=p.range.trim().toUpperCase().split(':');
@@ -367,7 +389,8 @@
           actions.set(c,{action,header:p.version===3?header:action==='keep'?'keep':'neutral',label:p.version===3?label:''});
         }
       } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
-      if(state!==current || revision!==currentRevision) return;
+      if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
+      pendingProfile=null;
       if(state.mode!==p.mode) document.querySelector('input[name=sheetMode][value='+p.mode+']').click();
       if(p.mode==='table') {
         if(state.an.headerRow!==p.header) {
@@ -378,17 +401,18 @@
       } else { $('safeText').value=p.text; $('safeValues').value=p.values; }
       if(p.mode==='free') { $('safeRange').value=p.range; $('safeExclude').value=p.exclude; }
       reset();
-      $('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
+      $('aiPendingProfile').textContent=$('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
     } catch(err) {
-      $('aiRulesInfo').textContent=/^(Заголовки|В профиле)/.test(err.message)?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
+      if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
+      $('aiPendingProfile').textContent=$('aiRulesInfo').textContent=/^(Заголовки|В профиле)/.test(err.message)?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
     }
   };
   window.addEventListener('redact-loading',()=>{
     loading=true;areaMode=null;book=state=null;show('safeExport',false);reset();show('safeSettings',false);
     for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
   });
-  window.addEventListener('redact-sheet',()=>{loading=false;refresh();});
-  for(const id of ['destAI','destInternal']) $(id).onchange=refresh;
+  window.addEventListener('redact-sheet',()=>{loading=false;refresh();applyPendingProfile();});
+  for(const id of ['destAI','destInternal']) $(id).onchange=()=>{refresh();applyPendingProfile();};
   function position(address) {
     const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(address);
     if (!m) throw new Error('Введите адрес в формате B2 или B2:D20');

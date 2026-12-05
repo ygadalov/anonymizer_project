@@ -193,6 +193,18 @@ with sync_playwright() as pw:
     assert page.locator("#safeRows tr").count()==25
     page.locator("#safeNext").click()
     assert page.locator("#safeRows tr").count()==5
+    page.reload()
+    assert page.get_by_role("button",name="О настройках для ИИ").is_visible()
+    upload("#aiLoadProfileFirst","rules.json",profile)
+    page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('rules.json')")
+    upload("#file","source.xlsx",bytes(book))
+    page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('применены')")
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
+    assert page.get_by_label("Новое название для Дни просрочки",exact=True).input_value()=="Просрочка, дни"
+    page.get_by_label("Действие для Сумма",exact=True).select_option("alias")
+    upload("#aiLoadProfileFirst","rules.json",profile)
+    page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('применены')")
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
     assert not errors,errors
     assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
     print('Offline browser export and exact XLSX restoration passed')
