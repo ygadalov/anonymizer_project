@@ -449,3 +449,5 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
   margin-top: var(--space-2);
   margin-bottom: var(--space-1);
 }
+
+#aiTable .ai-type-select { min-width: 10rem; }

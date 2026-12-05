@@ -60,7 +60,7 @@ with sync_playwright() as pw:
     assert quick_file.value.path().read_bytes().startswith(b"PK")
     assert page.locator("#safeSaveKey").is_enabled()
     page.get_by_label("Действие для Сумма",exact=True).select_option("")
-    assert page.locator("#aiColumns select").first.bounding_box()["width"]==264
+    assert page.locator("#aiColumns select[data-column]").first.bounding_box()["width"]==264
     assert page.locator("#aiArea").is_hidden()
     page.locator("#safePreview").click()
     page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Сумма')")
@@ -206,9 +206,9 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('применены')")
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
     typed=page.evaluate("""async()=>{const w=new ExcelJS.Workbook(),s=w.addWorksheet('Типы');
-      s.addRow(['Компания','Сумма','Количество','Месяц','Квартал','Дата оплаты','Флаг']);
-      s.addRow(['00077',1250,10,new Date('2024-02-13Z'),new Date('2024-05-12Z'),new Date('2024-07-12Z'),false]);
-      s.addRow(['00077',1750,20,new Date('2024-02-16Z'),new Date('2024-05-19Z'),new Date('2024-07-19Z'),true]);
+      s.addRow(['Компания','Сумма','Количество','Месяц','Квартал','Дата оплаты','Флаг','Дата сверки']);
+      s.addRow(['00077',1250,10,'13.02.2024',new Date('2024-05-12Z'),new Date('2024-07-12Z'),false,'31.02.2024']);
+      s.addRow(['00077',1750,20,'2024-02-16',new Date('2024-05-19Z'),new Date('2024-07-19Z'),true,'19.07.2024']);
       return Array.from(await w.xlsx.writeBuffer());}""")
     upload("#file","typed.xlsx",bytes(typed))
     page.get_by_label("Действие для Флаг",exact=True).wait_for()
@@ -218,6 +218,24 @@ with sync_playwright() as pw:
     for column,method in [("Компания","code"),("Сумма","round"),("Количество","synthetic"),("Месяц","month"),
                           ("Квартал","quarter"),("Дата оплаты","entityShift"),("Флаг","keep")]:
         action(column).select_option(method)
+    assert "Даты" in page.get_by_label("Тип данных для Месяц",exact=True).locator("option").first.inner_text()
+    manual_type=page.get_by_label("Тип данных для Дата сверки",exact=True)
+    manual_type.select_option("date")
+    action("Дата сверки").select_option("quarter")
+    page.get_by_label("Столбец сущности для Дата оплаты",exact=True).select_option("1")
+    page.locator("#safePreview").click()
+    page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Не удалось прочитать дату')")
+    assert page.locator("#safeBuild").is_disabled()
+    action("Дата сверки").select_option("skip")
+    with page.expect_download() as typed_profile_download:
+        page.locator("#aiSaveProfile").click()
+    typed_profile=typed_profile_download.value.path().read_bytes()
+    manual_type.select_option("")
+    upload("#aiLoadProfileFirst","typed-rules.json",typed_profile)
+    page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('применены')")
+    assert manual_type.input_value()=="date"
+
+    page.get_by_label("Столбец сущности для Дата оплаты",exact=True).select_option("")
     page.get_by_label("Шаг округления для Сумма",exact=True).fill("500")
     page.locator("#safePreview").click()
     page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Выберите столбец сущности')")
@@ -255,9 +273,9 @@ with sync_playwright() as pw:
       const w=new ExcelJS.Workbook(); await w.xlsx.load(Uint8Array.from(raw));
       const s=w.getWorksheet('Типы');
       return [s.getCell('A2').value,s.getCell('B2').value,s.getCell('C2').value,
-        s.getCell('D2').value.toISOString(),s.getCell('F3').value.toISOString(),s.getCell('G2').value];
+        s.getCell('D2').value,s.getCell('F3').value.toISOString(),s.getCell('G2').value];
     }""",list(exact))
-    assert checked==['00077',1250,10,'2024-02-13T00:00:00.000Z','2024-07-19T00:00:00.000Z',False]
+    assert checked==['00077',1250,10,'13.02.2024','2024-07-19T00:00:00.000Z',False]
     assert not errors,errors
     assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
     print('Offline browser export and exact XLSX restoration passed')

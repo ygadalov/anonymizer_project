@@ -158,14 +158,15 @@
       if(row.hidden || r<=state.an.headerRow) return;
       row.eachCell(cell=>{
         if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
-        const type=valueType(sourceValue(cell));
+        const source=sourceValue(cell);
+        const type=typeof source==='string' && textDate(source)?'date':valueType(source);
         if(type==='blank'||type==='unsupported') return;
         if(!types.has(cell.col)) types.set(cell.col,type);
         else if(types.get(cell.col)!==type) types.set(cell.col,'mixed');
       });
     });
     return new Map(state.an.columns.map(col=>[col.c,
-      col.detected==='id'||identityHeader.test(col.name)?'string':types.get(col.c)||'mixed']));
+      col.detected==='id'||identityHeader.test(col.name)?'string':col.detected==='date'?'date':types.get(col.c)||'mixed']));
   }
   function applyMethod(select,action) {
     const legacy=select.querySelector('option[data-legacy]');
@@ -214,7 +215,14 @@
       name.className='colname'; letter.textContent=column.letter;
       name.append(letter,document.createTextNode(column.name));
       const kind=columnKinds.get(column.c);
-      row.insertCell().textContent=column.detected==='id'?'Код / ИНН':typeNames[kind];
+      const saved=rules.get(column.c);
+      const typeSelect=document.createElement('select');
+      typeSelect.className='ai-type-select';
+      typeSelect.setAttribute('aria-label','Тип данных для '+column.name);
+      typeSelect.add(new Option('Авто · '+(column.detected==='id'?'Код / ИНН':typeNames[kind]),''));
+      for(const [type,label] of Object.entries(typeNames)) typeSelect.add(new Option(label,type));
+      typeSelect.value=saved?.kind || '';
+      row.insertCell().append(typeSelect);
       const examples=row.insertCell(); examples.className='samples';
       for(const value of column.samples) {
         const sample=document.createElement('span');
@@ -224,10 +232,14 @@
       const select=document.createElement('select');
       select.setAttribute('aria-label','Действие для '+column.name);
       if(['scale','shift','noise','round','smart'].includes(cfg?.method)) select.title='Для внутреннего метода требуется отдельное действие в режиме для ИИ';
-      select.add(new Option('Выберите действие',''));
-      for(const action of ['keep',...typedMethods[kind],'skip']) select.add(new Option(methodLabels[action],action));
-      const saved=rules.get(column.c);
-      if(saved && saved.method===cfg?.method) applyMethod(select,saved.action);
+      function fillMethods(action,legacy=false) {
+        select.replaceChildren(new Option('Выберите действие',''));
+        for(const method of ['keep',...typedMethods[typeSelect.value||kind],'skip'])
+          select.add(new Option(methodLabels[method],method));
+        if(legacy) applyMethod(select,action);
+        else select.value=[...select.options].some(option=>option.value===action)?action:'';
+      }
+      fillMethods(saved?.method===cfg?.method?saved?.action:'',true);
       const heading=row.insertCell();
       heading.className='ai-heading';
       const header=document.createElement('select'), label=document.createElement('input');
@@ -266,14 +278,16 @@
         note.textContent=select.value==='synthetic'?'Целые числа от 0 до 100 000. Суммы и пропорции изменятся.':
           select.value==='entityShift'?'Единый сдвиг на 1–30 дней для каждой сущности. Интервалы внутри неё сохранятся.':'';
         note.classList.toggle('hidden',!note.textContent);
-        rules.set(column.c,{method:cfg?.method,action:select.value,header:header.value,label:label.value,
+        rules.set(column.c,{method:cfg?.method,kind:typeSelect.value,action:select.value,header:header.value,label:label.value,
           step:step.value,group:group.value});
       };
       for(const field of [select,header,label,step,group]) field.onchange=()=>{sync();reset();};
+      typeSelect.onchange=()=>{fillMethods(select.value);sync();reset();};
       step.oninput=label.oninput=label.onchange;
       select.dataset.column=column.c;
       select.syncRule=sync;
       select.setParameters=rule=>{step.value=rule?.step||'1000';group.value=rule?.group||'';};
+      select.setKind=(kind,action)=>{typeSelect.value=kind;fillMethods(action,true);};
       heading.append(header,label);
       sync();
     }
@@ -282,7 +296,9 @@
     const columns=new Map(state.an.columns.map(col=>[col.c,col]));
     for(const select of $('aiColumns').querySelectorAll('select[data-column]')) {
       const c=Number(select.dataset.column);
-      applyMethod(select,getAction(columns.get(c)));
+      const action=getAction(columns.get(c));
+      if(restored?.has(c)&&Object.hasOwn(restored.get(c),'kind')) select.setKind(restored.get(c).kind,action);
+      else applyMethod(select,action);
       if(restored) {
         const rule=restored.get(c);
         select.setParameters(rule);
@@ -329,7 +345,7 @@
       for(const col of state.an.columns) {
         const types=typesByColumn.get(col.c);
         const analytical=analyticalHeader.test(col.name);
-        const kind=columnKinds.get(col.c);
+        const kind=choices.get(state)?.get(col.c)?.kind || columnKinds.get(col.c);
         const action=types?.has('unsupported')?'skip':
           analytical && ['number','date','boolean'].includes(kind)?'keep':automaticMethod(kind);
         if(action==='keep') kept.push(col.name);
@@ -357,7 +373,7 @@
   }
   function preset(name) {
     if(state.mode==='table') {
-      selectRules(col=>name==='reset'?'':automaticMethod(columnKinds.get(col.c)));
+      selectRules(col=>name==='reset'?'':automaticMethod(choices.get(state)?.get(col.c)?.kind || columnKinds.get(col.c)));
     } else {
       $('safeText').value=name==='reset'?'':'alias';
       $('safeValues').value=name==='all'?'skip':'';
@@ -383,11 +399,11 @@
     const current=state;
     try {
       const table=state.mode==='table';
-      const profile={format:'redact-ai-settings',version:4,mode:state.mode};
+      const profile={format:'redact-ai-settings',version:5,mode:state.mode};
       if(table) {
         profile.header=state.an.headerRow;
         profile.actions=[...choices.get(state)].map(([c,rule])=>
-          [c,rule.action,rule.header,rule.header==='custom'?rule.label:'',rule.action==='round'?rule.step:'',rule.action==='entityShift'?rule.group:'']);
+          [c,rule.action,rule.header,rule.header==='custom'?rule.label:'',rule.action==='round'?rule.step:'',rule.action==='entityShift'?rule.group:'',rule.kind]);
         profile.layout=await layoutSignature(state.an.columns);
       } else {
         profile.range=$('safeRange').value; profile.exclude=$('safeExclude').value;
@@ -410,7 +426,7 @@
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
       if(request!==profileRequest) return;
-      if(p?.format!=='redact-ai-settings'||![1,2,3,4].includes(p.version)||!['table','free'].includes(p.mode))
+      if(p?.format!=='redact-ai-settings'||![1,2,3,4,5].includes(p.version)||!['table','free'].includes(p.mode))
         throw Error();
       pendingProfile={data:p,name:file.name};
       applyPendingProfile();
@@ -447,12 +463,13 @@
         if(await layoutSignature(columns)!==p.layout) throw new Error('Заголовки или порядок столбцов отличаются от сохранённых.');
         actions=new Map();
         const valid=new Set(columns.map(c=>c.c));
-        for(const [c,action,header,label,step,group] of p.actions) {
+        for(const [c,action,header,label,step,group,kind] of p.actions) {
           if(!valid.has(c)||actions.has(c)||!(action==='' || Object.hasOwn(methodLabels,action))) throw Error();
           if(p.version>=3 && (!['neutral','keep','custom'].includes(header)||typeof label!=='string'||label.length>120)) throw Error();
-          if(p.version===4 && action==='round' && !validStep(step)) throw Error();
-          if(p.version===4 && action==='entityShift' && (!valid.has(Number(group))||Number(group)===c)) throw Error();
-          actions.set(c,{action,header:p.version>=3?header:action==='keep'?'keep':'neutral',label:p.version>=3?label:'',step,group});
+          if(p.version>=4 && action==='round' && !validStep(step)) throw Error();
+          if(p.version>=4 && action==='entityShift' && (!valid.has(Number(group))||Number(group)===c)) throw Error();
+          if(p.version===5 && kind!=='' && !Object.hasOwn(typedMethods,kind)) throw Error();
+          actions.set(c,{action,kind:p.version===5?kind:'',header:p.version>=3?header:action==='keep'?'keep':'neutral',label:p.version>=3?label:'',step,group});
         }
       } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
       if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
@@ -499,13 +516,29 @@
     do crypto.getRandomValues(draw); while(draw[0]>=ceiling);
     return draw[0]%limit;
   }
+  function textDate(value) {
+    const parts=window.Anon.parseTextDate(value);
+    if(!parts) return null;
+    const time=parts.rest.trim().replace(/^T/,'');
+    const [hour=0,minute=0,second=0]=(time?time.split(':').map(Number):[]);
+    if(hour>23||minute>59||second>59) return null;
+    const date=new Date(0);
+    date.setUTCFullYear(parts.y,parts.m-1,parts.d);
+    date.setUTCHours(hour,minute,second,0);
+    return date.getUTCMonth()===parts.m-1 && date.getUTCDate()===parts.d?date:null;
+  }
   async function transformValue(value,type,action,rule,alias,shifts,sheet,row) {
     if(action==='alias'||action==='code') {
       const token=(await alias(JSON.stringify([action,type,value]))).slice(3);
       return {type:'string',value:action==='code'?'CODE-'+token:'Объект '+token};
     }
+    if((action==='round'||action==='synthetic') && type==='string' && /^[-+]?(?:0|[1-9]\d*)(?:[.,]\d+)?$/.test(value.trim())) {
+      const parsed=Number(value.trim().replace(',','.'));
+      if(Number.isFinite(parsed)) {value=parsed;type='number';}
+    }
     if(action==='round') {
-      if(type!=='number'||!validStep(rule?.step)) throw new Error('Укажите положительный шаг округления');
+      if(type!=='number') throw new Error('Для округления нужна числовая ячейка');
+      if(!validStep(rule?.step)) throw new Error('Укажите положительный шаг округления');
       const step=Number(rule.step), rounded=Math.round(value/step)*step;
       if(!Number.isFinite(rounded)) throw new Error('Шаг не подходит для величины числа');
       return {type,value:Number(rounded.toPrecision(15))};
@@ -516,8 +549,8 @@
       return {type,value:synthetic===value?(synthetic+1)%100001:synthetic};
     }
     if(['month','quarter','entityShift'].includes(action)) {
-      if(type!=='date') throw new Error('Для метода нужна дата Excel');
-      const date=new Date(value);
+      const date=type==='date'?new Date(value):textDate(value);
+      if(!date) throw new Error('Не удалось прочитать дату. Проверьте ячейку или исключите её.');
       if(action==='entityShift') {
         const group=Number(rule?.group);
         if(!group||group>state.grid.maxCol||sheet.getColumn(group).hidden) throw new Error('Выберите столбец сущности');
@@ -535,7 +568,7 @@
         date.setUTCHours(0,0,0,0);
       }
       if(date.getUTCFullYear()<1||date.getUTCFullYear()>9999) throw new Error('Дата за пределами поддерживаемого диапазона');
-      return {type,value:date.toISOString()};
+      return {type:'date',value:date.toISOString()};
     }
     return {type,value};
   }
