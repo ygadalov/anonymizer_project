@@ -12,6 +12,10 @@ with sync_playwright() as pw:
     page.on("request", lambda r: requests.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto((root / "Redact_v6.4.html").as_uri())
+    assert page.locator("#safeSettings").is_hidden()
+    page.locator("#safeFile").set_input_files(dict(name="broken.xlsx", mimeType="application/octet-stream", buffer=b"broken"))
+    page.wait_for_function("document.querySelector('#safeFileInfo').textContent.includes('Не удалось открыть')")
+    assert page.locator("#safeSettings").is_hidden()
     book = page.evaluate("""async () => {
       const w=new ExcelJS.Workbook(), s=w.addWorksheet('Private');
       s.getCell('B3').value='000123'; s.getCell('C3').value=false;
@@ -24,7 +28,8 @@ with sync_playwright() as pw:
     }""")
     page.locator("#safeFile").set_input_files(dict(name="source.xlsx", mimeType="application/octet-stream", buffer=bytes(book)))
     page.wait_for_function("document.querySelector('#safeSheet').options.length===1")
-    assert "veryHidden" in page.locator("#safeInventory").inner_text()
+    assert "глубоко скрыт" in page.locator("#safeInventory").inner_text()
+    assert page.locator("#safeRange").input_value()=="B3:C5"
     page.locator("#safeRange").fill("B3:C5")
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
@@ -32,6 +37,15 @@ with sync_playwright() as pw:
     assert page.locator("#safeBuild").is_disabled()
     page.locator("#safeExclude").fill("C5")
     page.locator("#safePreview").click()
+    page.locator("#safeExport").wait_for(state="visible")
+    page.locator("#safeValues").click()
+    page.locator(".dd-opt").filter(has_text="Исключить").click()
+    assert page.locator("#safeExport").is_hidden()
+    page.locator("#safeValues").select_option("keep")
+    page.locator("#safePreview").click()
+    page.locator("#safeExport").wait_for(state="visible")
+    if os.getenv("REDACT_SCREENSHOT"):
+        page.screenshot(path=os.environ["REDACT_SCREENSHOT"], full_page=True)
     page.locator("#safePassword").fill("long local test phrase")
     page.locator("#safeBuild").click()
     page.locator("#safeSave").wait_for()

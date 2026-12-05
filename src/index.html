@@ -72,7 +72,7 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label="Режим">
-    <button class="tab" role="tab" id="tabSafe" aria-selected="true" aria-controls="modeSafe">XLSX для ИИ</button>
+    <button class="tab" role="tab" id="tabSafe" aria-selected="true" aria-controls="modeSafe"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>XLSX для ИИ</button>
     <button class="tab" role="tab" id="tabRedact" aria-selected="false" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Внутренний режим Excel</button>
     <button class="tab" role="tab" id="tabDoc" aria-selected="false" aria-controls="modeDoc" title="Обезличивание документов .docx"><svg class="i i20" aria-hidden="true"><use href="#i-file-text"></use></svg>Документ Word</button>
     <button class="tab" role="tab" id="tabRestore" aria-selected="false" aria-controls="modeRestore"><svg class="i i20" aria-hidden="true"><use href="#i-undo-2"></use></svg>Восстановить по ключу</button>
@@ -325,7 +325,15 @@
 
   <!-- ===== Режим восстановления ===== -->
   <div id="modeRestore" role="tabpanel" aria-labelledby="tabRestore" class="hidden">
-    <section class="card"><h2>Точное восстановление XLSX для ИИ</h2><label>Исходная выгрузка <input id="safeReturn" type="file" accept=".xlsx"></label><label>Отдельный ключ <input id="safeKeyFile" type="file" accept=".redactkey"></label><label>Пароль <input id="safeUnlock" type="password"></label><button class="btn" id="safeRestore">Восстановить значения XLSX</button><p role="status" id="safeRestoreStatus"></p></section>
+    <section class="card">
+      <h2 class="h2 step"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Восстановить XLSX для ИИ</h2>
+      <div class="grid2">
+        <label class="drop drop-sm" id="safeReturnDrop"><input id="safeReturn" type="file" accept=".xlsx" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg><span class="body-strong">Исходная выгрузка XLSX</span><span class="small muted" id="safeReturnName">Перетащите файл или нажмите, чтобы выбрать</span></label>
+        <label class="drop drop-sm" id="safeKeyDrop"><input id="safeKeyFile" type="file" accept=".redactkey" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-key-round"></use></svg><span class="body-strong">Зашифрованный ключ</span><span class="small muted" id="safeKeyName">Выберите отдельный файл .redactkey</span></label>
+      </div>
+      <div class="keybox-row"><label class="field"><span class="caption">Пароль ключа</span><input id="safeUnlock" type="password" autocomplete="current-password"></label><button class="btn primary" id="safeRestore">Восстановить значения XLSX</button></div>
+      <p class="small" role="status" id="safeRestoreStatus"></p>
+    </section>
     <section class="card" id="r1">
       <h2 class="h2 step"><span class="num">1</span>Файл и ключ</h2>
       <div class="grid2">

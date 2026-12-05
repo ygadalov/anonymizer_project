@@ -1,19 +1,38 @@
-<section id="modeSafe" role="tabpanel" aria-labelledby="tabSafe" class="card">
-<h2>Подготовить XLSX для ИИ</h2>
-<p>Выберите диапазон видимого листа. Формулы, скрытые ячейки, оформление и вложения исключаются. По ключу можно восстановить значения выбранных ячеек.</p>
-<label>Исходная книга <input id="safeFile" type="file" accept=".xlsx"></label>
-<p id="safeInventory"></p>
-<label>Лист <select id="safeSheet"></select></label>
-<label>Диапазон <input id="safeRange" placeholder="B2:D20"></label>
-<label>Исключить адреса через запятую <input id="safeExclude" placeholder="B5, C6"></label>
-<label>Текст <select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
-<label>Числа, даты и логические значения <select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
-<label>Обязательные секреты, по одному на строку <textarea id="safeSecrets"></textarea></label>
-<button type="button" class="btn" id="safePreview">Показать предпросмотр</button>
-<pre id="safeRows"></pre>
-<label>Пароль для нового ключа <input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label>
-<button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button>
-<div><button class="btn" id="safeSave" disabled>Скачать XLSX для ИИ</button>
-<button class="btn" id="safeSaveKey" disabled>Скачать зашифрованный ключ</button></div>
-<p role="status" id="safeStatus"></p>
-</section>
+<div id="modeSafe" role="tabpanel" aria-labelledby="tabSafe">
+  <section class="card">
+    <h2 class="h2 step"><span class="num">1</span>Файл с данными</h2>
+    <label class="drop" id="safeDrop">
+      <input type="file" id="safeFile" accept=".xlsx" hidden>
+      <svg class="i drop-icon" aria-hidden="true"><use href="#i-upload"></use></svg>
+      <span class="body-strong">Перетащите файл сюда или нажмите, чтобы выбрать</span>
+      <span class="small muted">Книга Excel (.xlsx)</span>
+    </label>
+    <p id="safeFileInfo" role="status" class="small"></p>
+    <div id="safeInventory" class="small muted"></div>
+  </section>
+  <section class="card hidden" id="safeSettings">
+    <h2 class="h2 step"><span class="num">2</span>Диапазон и методы</h2>
+    <div class="row-controls">
+      <label class="field"><span class="caption">Лист</span><select id="safeSheet"></select></label>
+      <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
+      <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
+    </div>
+    <div class="row-controls">
+      <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
+      <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
+    </div>
+    <details><summary>Контрольные слова и значения</summary><label class="field"><span class="caption">По одному значению на строку. Совпадение блокирует скачивание.</span><textarea id="safeSecrets"></textarea></label></details>
+    <div class="row-controls toolbar"><button type="button" class="btn secondary" id="safePreview"><svg class="i i20"><use href="#i-eye"></use></svg>Показать предпросмотр</button></div>
+  </section>
+  <section class="card hidden" id="safeResult">
+    <h2 class="h2 step"><span class="num">3</span>Предпросмотр</h2>
+    <div class="table-scroll"><table class="data preview"><thead><tr><th>Ячейка</th><th>Было</th><th>Стало</th><th>В выгрузке</th></tr></thead><tbody id="safeRows"></tbody></table></div>
+    <div class="row-controls"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
+  </section>
+  <p id="safeStatus" class="small" role="status"></p>
+  <section class="card hidden" id="safeExport">
+    <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
+    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button></div>
+    <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
+  </section>
+</div>

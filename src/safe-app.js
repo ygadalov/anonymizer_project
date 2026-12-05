@@ -3,15 +3,44 @@
   const { $, download } = window.RedactUI;
   const status = text => { $('safeStatus').textContent = text; };
   let revision = 0, loadId = 0, book, plan, exported;
+  let previewRows=[], offset=0;
+  const pageSize=100;
+  const show=(id,visible)=>$(id).classList.toggle('hidden',!visible);
+  function renderRows() {
+    const body=document.createDocumentFragment();
+    for(const [src,before,after,dest] of previewRows.slice(offset,offset+pageSize)) {
+      const row=document.createElement('tr');
+      for(const [index,value] of [src,before,after,dest].entries()) {
+        const td=row.insertCell(), span=document.createElement('span');
+        if(index===1 && dest && before!==after) span.className='rv rv-detected';
+        if(index===2 && dest && before!==after) span.className='rv rv-token';
+        span.textContent=value;
+        td.append(span);
+      }
+      body.append(row);
+    }
+    $('safeRows').replaceChildren(body);
+    $('safeCount').textContent=previewRows.length ? (offset+1)+'–'+Math.min(offset+pageSize,previewRows.length)+' из '+previewRows.length : 'Диапазон пуст';
+    show('safePrev',offset>0); show('safeNext',offset+pageSize<previewRows.length);
+  }
+  $('safePrev').onclick=()=>{offset-=pageSize;renderRows();};
+  $('safeNext').onclick=()=>{offset+=pageSize;renderRows();};
+  function suggestRange() {
+    const sheet=book?.getWorksheet(Number($('safeSheet').value));
+    const d=sheet?.dimensions;
+    $('safeRange').value=d?.bottom ? address(d.top,d.left)+':'+address(d.bottom,d.right) : '';
+  }
   function reset() {
     revision++;
     plan = exported = null;
-    $('safeRows').textContent = '';
+    previewRows=[]; offset=0; $('safeRows').replaceChildren();
+    show('safeResult',false); show('safeExport',false);
     for (const id of ['safeBuild','safeSave','safeSaveKey']) $(id).disabled = true;
     status('');
   }
   for (const id of ['safeSheet','safeRange','safeText','safeValues','safeSecrets','safeExclude'])
-    $(id).addEventListener('input', reset);
+    $(id).addEventListener($(id).tagName==='SELECT'?'change':'input', reset);
+  $('safeSheet').addEventListener('change',suggestRange);
   $('safePassword').addEventListener('input', () => {
     revision++;
     exported = null;
@@ -23,23 +52,39 @@
     RedactLimits.checkFile(file.size);
     return file.arrayBuffer();
   }
-  $('safeFile').onchange = async () => {
+  const drop=$('safeDrop');
+  for(const name of ['dragenter','dragover','dragleave','drop'])
+    drop.addEventListener(name,event=>{
+      event.preventDefault();
+      drop.classList.toggle('over',name==='dragenter'||name==='dragover');
+      if(name==='drop' && event.dataTransfer.files.length) loadBook(event.dataTransfer.files[0]);
+    });
+  $('safeFile').onchange=()=>{
+    const file=$('safeFile').files[0];
+    $('safeFile').value='';
+    if(file) loadBook(file);
+  };
+  async function loadBook(file) {
     const turn = ++loadId;
-    reset(); book = null;
+    reset(); book = null; show('safeSettings',false);
+    $('safeFileInfo').textContent='Читаем '+file.name+'…';
     $('safeSheet').replaceChildren(); $('safeInventory').textContent = '';
     for(const id of ['safeExclude','safeSecrets','safePassword','safeRange','safeValues']) $(id).value='';
     try {
-      const buffer = await read($('safeFile').files[0]);
-      await RedactLimits.preflight(buffer);
+      const buffer = await read(file);
+      const fixed=await window.Anon.repairXlsx(buffer,JSZip);
       const next = new ExcelJS.Workbook();
-      await next.xlsx.load(buffer);
+      await next.xlsx.load(fixed.changed?fixed.buffer:buffer);
       if (turn !== loadId) return;
       book = next;
-      $('safeInventory').textContent = next.worksheets.map(s => s.name + ' (' + (s.state || 'visible') + ')').join(', ');
+      $('safeInventory').textContent = next.worksheets.map(s => s.name + (s.state==='hidden'?' (скрыт)':s.state==='veryHidden'?' (глубоко скрыт)':'')).join(', ');
       for (const sheet of next.worksheets)
         if (!sheet.state || sheet.state === 'visible') $('safeSheet').add(new Option(sheet.name, sheet.id));
-      status('Укажите диапазон. Остальные области будут исключены.');
-    } catch { if(turn===loadId) status('Не удалось открыть XLSX. Проверьте формат и размер книги.'); }
+      if(!$('safeSheet').options.length) throw new Error('В книге нет видимых листов.');
+      suggestRange();
+      $('safeFileInfo').textContent=file.name+' · '+Math.ceil(file.size/1024)+' КБ';
+      show('safeSettings',true);
+    } catch(e) { if(turn===loadId) $('safeFileInfo').textContent='Не удалось открыть '+file.name+'. '+e.message; }
   };
   function position(address) {
     const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(address);
@@ -75,15 +120,15 @@
         const cell=sheet.getCell(r,c), src=cell.address, v=cell.value;
         if(v==null) continue;
         if(excludes.has(src)||sheet.getRow(r).hidden||sheet.getColumn(c).hidden) {
-          lines.push(src+' — исключено'); continue;
+          lines.push([src,'','Исключено','']); continue;
         }
         let type=v instanceof Date?'date':typeof v;
         if(!['number','string','date','boolean'].includes(type) || cell.isMerged || (type==='number'&&!Number.isFinite(v))) {
-          lines.push(src+' — добавьте адрес в исключения (формула или неподдерживаемая ячейка)'); blocked=true;continue;
+          lines.push([src,'','Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); blocked=true;continue;
         }
         const action=type==='string'?texts:values;
-        if(!action) {blocked=true; lines.push(src+' — выберите действие');continue;}
-        if(action==='skip'){lines.push(src+' — исключено');continue;}
+        if(!action) {blocked=true; lines.push([src,String(v),'Выберите действие','']);continue;}
+        if(action==='skip'){lines.push([src,'','Исключено','']);continue;}
         const value=type==='date'?v.toISOString():v;
         const out=action==='alias'?await alias(value):value;
         if(turn!==revision) return;
@@ -91,12 +136,12 @@
         const dst=address(r-start.row+1,c-start.col+1);
         cells.push({address:dst,type,value:out});
         original.push({address:src,output:dst,type,value,published:out});
-        lines.push(src+' → '+dst+'   '+String(value)+' → '+String(out));
+        lines.push([src,String(value),String(out),dst]);
       }
-      $('safeRows').textContent=lines.join('\n');
+      previewRows=lines; offset=0; renderRows(); show('safeResult',true);
       if(blocked || !cells.length) throw new Error('Проверьте отмеченные адреса и выбранные действия.');
       plan={cells,records:{sheet:sheet.name,outputSheet:'Лист 1',original},secrets:[...secretSet],replaced};
-      $('safeBuild').disabled=false;
+      show('safeExport',true); $('safeBuild').disabled=false;
       status('Проверьте значения перед созданием файлов.');
     } catch(e){if(turn===revision) status(e.message);}
   };
@@ -119,6 +164,18 @@
   };
   $('safeSave').onclick=()=>exported && download(new Blob([exported.bytes]),'Export.xlsx');
   $('safeSaveKey').onclick=()=>exported && download(new Blob([exported.key]),'Export.redactkey');
+  for(const [zone,input,label] of [['safeReturnDrop','safeReturn','safeReturnName'],['safeKeyDrop','safeKeyFile','safeKeyName']]) {
+    const field=$(input);
+    field.onchange=()=>{
+      if(field.files[0]) $(label).textContent=field.files[0].name;
+      $('safeRestoreStatus').textContent='';
+    };
+    for(const name of ['dragenter','dragover','dragleave','drop']) $(zone).addEventListener(name,e=>{
+      e.preventDefault();
+      $(zone).classList.toggle('over',name==='dragenter'||name==='dragover');
+      if(name==='drop' && e.dataTransfer.files.length===1) {field.files=e.dataTransfer.files;field.onchange();}
+    });
+  }
   $('safeRestore').onclick=async () => {
     const msg=$('safeRestoreStatus');
     const file=$('safeReturn').files[0], keyFile=$('safeKeyFile').files[0], pass=$('safeUnlock').value;
