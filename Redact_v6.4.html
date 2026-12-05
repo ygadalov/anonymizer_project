@@ -5894,6 +5894,42 @@ const SafeXlsx = (() => {
     RedactLimits.checkFile(file.size);
     return file.arrayBuffer();
   }
+  const methodLabels={
+    alias:'Заменить псевдонимом',code:'Код-идентификатор',keep:'Оставить исходные значения',
+    skip:'Исключить',round:'Округлить до шага',synthetic:'Заменить синтетическими',
+    month:'Обобщить до месяца',quarter:'Обобщить до квартала',entityShift:'Сдвинуть по сущности'
+  };
+  const typedMethods={
+    string:['alias','code'],number:['round','synthetic'],date:['month','quarter','entityShift'],
+    boolean:[],mixed:['alias','code']
+  };
+  const typeNames={string:'Текст',number:'Числа',date:'Даты',boolean:'Логические',mixed:'Смешанный'};
+  let columnKinds=new Map();
+  function detectKinds(sheet) {
+    const types=new Map();
+    sheet.eachRow((row,r)=>{
+      if(row.hidden || r<=state.an.headerRow) return;
+      row.eachCell(cell=>{
+        if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
+        const type=valueType(sourceValue(cell));
+        if(type==='blank'||type==='unsupported') return;
+        if(!types.has(cell.col)) types.set(cell.col,type);
+        else if(types.get(cell.col)!==type) types.set(cell.col,'mixed');
+      });
+    });
+    return new Map(state.an.columns.map(col=>[col.c,
+      col.detected==='id'||identityHeader.test(col.name)?'string':types.get(col.c)||'mixed']));
+  }
+  function applyMethod(select,action) {
+    const legacy=select.querySelector('option[data-legacy]');
+    if(legacy && legacy.value!==action) legacy.remove();
+    if(action==='alias' && ![...select.options].some(option=>option.value===action)) {
+      const option=new Option('Псевдоним из прежнего профиля','alias');
+      option.dataset.legacy='true';
+      select.add(option);
+    }
+    select.value=action;
+  }
   function refresh() {
     saveArea(); areaMode=null; reset(); $('aiRulesInfo').textContent='';
     const ai=$('destAI').checked;
@@ -5922,6 +5958,7 @@ const SafeXlsx = (() => {
     if(!table) return;
     if(!choices.has(state)) choices.set(state,new Map());
     const rules=choices.get(state), body=$('aiColumns');
+    columnKinds=detectKinds(sheet);
     body.replaceChildren();
     for(const column of state.an.columns) {
       if(!column.nonEmpty && !sheet.getCell(state.an.headerRow,column.c).value) continue;
@@ -5929,7 +5966,8 @@ const SafeXlsx = (() => {
       const name=row.insertCell(), letter=document.createElement('b');
       name.className='colname'; letter.textContent=column.letter;
       name.append(letter,document.createTextNode(column.name));
-      row.insertCell().textContent=window.Anon.TYPE_NAMES[column.detected] || 'Текст';
+      const kind=columnKinds.get(column.c);
+      row.insertCell().textContent=column.detected==='id'?'Код / ИНН':typeNames[kind];
       const examples=row.insertCell(); examples.className='samples';
       for(const value of column.samples) {
         const sample=document.createElement('span');
@@ -5940,10 +5978,9 @@ const SafeXlsx = (() => {
       select.setAttribute('aria-label','Действие для '+column.name);
       if(['scale','shift','noise','round','smart'].includes(cfg?.method)) select.title='Для внутреннего метода требуется отдельное действие в режиме для ИИ';
       select.add(new Option('Выберите действие',''));
-      for(const [key,label] of [['alias','Заменить псевдонимом'],['skip','Исключить'],['keep','Оставить исходные значения']])
-        select.add(new Option(label,key));
+      for(const action of ['keep',...typedMethods[kind],'skip']) select.add(new Option(methodLabels[action],action));
       const saved=rules.get(column.c);
-      if(saved && saved.method===cfg?.method) select.value=saved.action;
+      if(saved && saved.method===cfg?.method) applyMethod(select,saved.action);
       const heading=row.insertCell();
       heading.className='ai-heading';
       const header=document.createElement('select'), label=document.createElement('input');
@@ -5957,17 +5994,39 @@ const SafeXlsx = (() => {
       label.value=saved?.label || '';
       label.placeholder='Название для выгрузки';
       label.setAttribute('aria-label','Новое название для '+column.name);
+      const params=document.createElement('div'), step=document.createElement('input'), group=document.createElement('select');
+      const stepField=document.createElement('label'), groupField=document.createElement('label');
+      step.type='number'; step.min='0'; step.step='any'; step.value=saved?.step || '1000';
+      step.setAttribute('aria-label','Шаг округления для '+column.name);
+      stepField.className=groupField.className='field';
+      stepField.append('Шаг округления',step);
+      groupField.append('Столбец сущности',group);
+      group.setAttribute('aria-label','Столбец сущности для '+column.name);
+      group.add(new Option('Выберите столбец',''));
+      for(const field of state.an.columns)
+        if(field.c!==column.c && !sheet.getColumn(field.c).hidden) group.add(new Option(field.letter+' · '+field.name,String(field.c)));
+      group.value=saved?.group || '';
+      const note=document.createElement('p');
+      note.className='small muted';
+      params.append(stepField,groupField,note);
+      row.insertBefore(document.createElement('td'),heading).append(select,params);
       const sync=()=>{
-        row.classList.toggle('active',['alias','skip'].includes(select.value));
+        row.classList.toggle('active',Boolean(select.value) && select.value!=='keep');
         header.disabled=label.disabled=select.value==='skip';
         label.classList.toggle('hidden',header.value!=='custom' || header.disabled);
-        rules.set(column.c,{method:cfg?.method,action:select.value,header:header.value,label:label.value});
+        stepField.classList.toggle('hidden',select.value!=='round');
+        groupField.classList.toggle('hidden',select.value!=='entityShift');
+        note.textContent=select.value==='synthetic'?'Целые числа от 0 до 100 000. Суммы и пропорции изменятся.':
+          select.value==='entityShift'?'Единый сдвиг на 1–30 дней для каждой сущности. Интервалы внутри неё сохранятся.':'';
+        note.classList.toggle('hidden',!note.textContent);
+        rules.set(column.c,{method:cfg?.method,action:select.value,header:header.value,label:label.value,
+          step:step.value,group:group.value});
       };
-      for(const field of [select,header,label]) field.onchange=()=>{sync();reset();};
-      label.oninput=label.onchange;
+      for(const field of [select,header,label,step,group]) field.onchange=()=>{sync();reset();};
+      step.oninput=label.oninput=label.onchange;
       select.dataset.column=column.c;
       select.syncRule=sync;
-      row.insertBefore(document.createElement('td'),heading).append(select);
+      select.setParameters=rule=>{step.value=rule?.step||'1000';group.value=rule?.group||'';};
       heading.append(header,label);
       sync();
     }
@@ -5976,9 +6035,10 @@ const SafeXlsx = (() => {
     const columns=new Map(state.an.columns.map(col=>[col.c,col]));
     for(const select of $('aiColumns').querySelectorAll('select[data-column]')) {
       const c=Number(select.dataset.column);
-      select.value=getAction(columns.get(c));
+      applyMethod(select,getAction(columns.get(c)));
       if(restored) {
         const rule=restored.get(c);
+        select.setParameters(rule);
         select.closest('tr').querySelector('.ai-heading select').value=rule?.header || 'neutral';
         select.closest('tr').querySelector('.ai-heading input').value=rule?.label || '';
       }
@@ -6022,8 +6082,9 @@ const SafeXlsx = (() => {
       for(const col of state.an.columns) {
         const types=typesByColumn.get(col.c);
         const analytical=analyticalHeader.test(col.name);
+        const kind=columnKinds.get(col.c);
         const action=types?.has('unsupported')?'skip':
-          analytical && types?.size && [...types].every(type=>['number','date','boolean'].includes(type))?'keep':'alias';
+          analytical && ['number','date','boolean'].includes(kind)?'keep':automaticMethod(kind);
         if(action==='keep') kept.push(col.name);
         if(action==='skip') skipped.push(col.name);
         proposed.set(col.c,{action,header:analytical || identityHeader.test(col.name)?'keep':'neutral'});
@@ -6044,9 +6105,12 @@ const SafeXlsx = (() => {
     $('aiRulesInfo').textContent=['Правила готовы. Проверьте предпросмотр.',...details].join(' ');
     $('safePreview').click();
   }
+  function automaticMethod(kind) {
+    return {number:'synthetic',date:'month',boolean:'skip'}[kind] || 'alias';
+  }
   function preset(name) {
     if(state.mode==='table') {
-      selectRules(()=>name==='reset'?'':'alias');
+      selectRules(col=>name==='reset'?'':automaticMethod(columnKinds.get(col.c)));
     } else {
       $('safeText').value=name==='reset'?'':'alias';
       $('safeValues').value=name==='all'?'skip':'';
@@ -6054,7 +6118,7 @@ const SafeXlsx = (() => {
     }
     const messages={
       reset:'Выбор методов сброшен.',
-      all:state.mode==='table'?'Всем столбцам назначены псевдонимы. Проверьте предпросмотр.':'Текст заменяется псевдонимами. Числа, даты и логические значения исключены.'
+      all:state.mode==='table'?'Назначены замены по типам, логические значения исключены. Проверьте предпросмотр.':'Текст заменяется псевдонимами. Числа, даты и логические значения исключены.'
     };
     $('aiRulesInfo').textContent=messages[name];
   }
@@ -6072,11 +6136,11 @@ const SafeXlsx = (() => {
     const current=state;
     try {
       const table=state.mode==='table';
-      const profile={format:'redact-ai-settings',version:3,mode:state.mode};
+      const profile={format:'redact-ai-settings',version:4,mode:state.mode};
       if(table) {
         profile.header=state.an.headerRow;
         profile.actions=[...choices.get(state)].map(([c,rule])=>
-          [c,rule.action,rule.header,rule.header==='custom'?rule.label:'']);
+          [c,rule.action,rule.header,rule.header==='custom'?rule.label:'',rule.action==='round'?rule.step:'',rule.action==='entityShift'?rule.group:'']);
         profile.layout=await layoutSignature(state.an.columns);
       } else {
         profile.range=$('safeRange').value; profile.exclude=$('safeExclude').value;
@@ -6099,7 +6163,7 @@ const SafeXlsx = (() => {
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
       if(request!==profileRequest) return;
-      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode))
+      if(p?.format!=='redact-ai-settings'||![1,2,3,4].includes(p.version)||!['table','free'].includes(p.mode))
         throw Error();
       pendingProfile={data:p,name:file.name};
       applyPendingProfile();
@@ -6136,10 +6200,12 @@ const SafeXlsx = (() => {
         if(await layoutSignature(columns)!==p.layout) throw new Error('Заголовки или порядок столбцов отличаются от сохранённых.');
         actions=new Map();
         const valid=new Set(columns.map(c=>c.c));
-        for(const [c,action,header,label] of p.actions) {
-          if(!valid.has(c)||actions.has(c)||!['','skip','keep','alias'].includes(action)) throw Error();
-          if(p.version===3 && (!['neutral','keep','custom'].includes(header)||typeof label!=='string'||label.length>120)) throw Error();
-          actions.set(c,{action,header:p.version===3?header:action==='keep'?'keep':'neutral',label:p.version===3?label:''});
+        for(const [c,action,header,label,step,group] of p.actions) {
+          if(!valid.has(c)||actions.has(c)||!(action==='' || Object.hasOwn(methodLabels,action))) throw Error();
+          if(p.version>=3 && (!['neutral','keep','custom'].includes(header)||typeof label!=='string'||label.length>120)) throw Error();
+          if(p.version===4 && action==='round' && !validStep(step)) throw Error();
+          if(p.version===4 && action==='entityShift' && (!valid.has(Number(group))||Number(group)===c)) throw Error();
+          actions.set(c,{action,header:p.version>=3?header:action==='keep'?'keep':'neutral',label:p.version>=3?label:'',step,group});
         }
       } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
       if(pendingProfile!==pending || state!==current || revision!==currentRevision) return;
@@ -6178,6 +6244,54 @@ const SafeXlsx = (() => {
     while(col){col--; name=String.fromCharCode(65+col%26)+name; col=Math.floor(col/26);}
     return name+row;
   }
+  function validStep(step) {
+    return typeof step==='string' && Number.isFinite(Number(step)) && Number(step)>0;
+  }
+  function randomBelow(limit) {
+    const draw=new Uint32Array(1), ceiling=Math.floor(2**32/limit)*limit;
+    do crypto.getRandomValues(draw); while(draw[0]>=ceiling);
+    return draw[0]%limit;
+  }
+  async function transformValue(value,type,action,rule,alias,shifts,sheet,row) {
+    if(action==='alias'||action==='code') {
+      const token=(await alias(JSON.stringify([action,type,value]))).slice(3);
+      return {type:'string',value:action==='code'?'CODE-'+token:'Объект '+token};
+    }
+    if(action==='round') {
+      if(type!=='number'||!validStep(rule?.step)) throw new Error('Укажите положительный шаг округления');
+      const step=Number(rule.step), rounded=Math.round(value/step)*step;
+      if(!Number.isFinite(rounded)) throw new Error('Шаг не подходит для величины числа');
+      return {type,value:Number(rounded.toPrecision(15))};
+    }
+    if(action==='synthetic') {
+      if(type!=='number') throw new Error('Синтетические числа требуют числовых ячеек');
+      const synthetic=randomBelow(100001);
+      return {type,value:synthetic===value?(synthetic+1)%100001:synthetic};
+    }
+    if(['month','quarter','entityShift'].includes(action)) {
+      if(type!=='date') throw new Error('Для метода нужна дата Excel');
+      const date=new Date(value);
+      if(action==='entityShift') {
+        const group=Number(rule?.group);
+        if(!group||group>state.grid.maxCol||sheet.getColumn(group).hidden) throw new Error('Выберите столбец сущности');
+        const entity=sourceValue(sheet.getCell(row,group)), entityType=valueType(entity);
+        if(!['number','string'].includes(entityType)||String(entity).trim()==='') throw new Error('Заполните идентификатор сущности или исключите ячейку');
+        const key=JSON.stringify([group,entityType,entity]);
+        if(!shifts.has(key)) {
+          const draw=randomBelow(60);
+          shifts.set(key,draw<30?draw-30:draw-29);
+        }
+        date.setUTCDate(date.getUTCDate()+shifts.get(key));
+      } else {
+        const month=date.getUTCMonth();
+        date.setUTCMonth(action==='quarter'?Math.floor(month/3)*3:month,1);
+        date.setUTCHours(0,0,0,0);
+      }
+      if(date.getUTCFullYear()<1||date.getUTCFullYear()>9999) throw new Error('Дата за пределами поддерживаемого диапазона');
+      return {type,value:date.toISOString()};
+    }
+    return {type,value};
+  }
   $('safePreview').onclick = async () => {
     reset(); const turn=revision;
     try {
@@ -6196,7 +6310,7 @@ const SafeXlsx = (() => {
       const replaced=new Set();
       const cells=[], original=[], lines=[], secretSet=new Set($('safeSecrets').value.split(/\r?\n/).filter(Boolean));
       const values=$('safeValues').value, texts=$('safeText').value;
-      const missing=new Set(), unsupported=new Set(), missingHeaders=new Set();
+      const missing=new Set(), unsupported=new Set(), missingHeaders=new Set(), methodErrors=new Set(), shifts=new Map();
       const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
@@ -6226,13 +6340,20 @@ const SafeXlsx = (() => {
           missingHeaders.add(columnNames.get(c) || src);
           lines.push([src,String(value),'Укажите новый заголовок','']);continue;
         }
-        const out=replaceHeader
-          ? (rule?.header==='custom'?rule.label.trim():'Столбец '+address(1,c).slice(0,-1))
-          : !isHeader && action==='alias'?await alias(String(value)):value;
+        let result;
+        try {
+          result=replaceHeader
+            ? {type:'string',value:rule?.header==='custom'?rule.label.trim():'Столбец '+address(1,c).slice(0,-1)}
+            : await transformValue(value,type,isHeader?'keep':action,rule,alias,shifts,sheet,r);
+        } catch(error) {
+          methodErrors.add(src+' — '+error.message);
+          lines.push([src,String(value),error.message,'']);continue;
+        }
         if(turn!==revision) return;
-        if((replaceHeader || (!isHeader && action==='alias')) && out!==value) replaced.add(value);
+        const out=result.value;
+        if(out!==value) replaced.add(value);
         const dst=address(r-start.row+1,c-start.col+1);
-        cells.push({address:dst,type:replaceHeader || (!isHeader && action==='alias')?'string':type,value:out});
+        cells.push({address:dst,type:result.type,value:out});
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,value==null?'':String(value),String(out),dst]);
       }
@@ -6241,6 +6362,7 @@ const SafeXlsx = (() => {
       const reasons=[];
       if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');
       if(missingHeaders.size) reasons.push('Укажите новый заголовок: '+describe(missingHeaders)+'.');
+      if(methodErrors.size) reasons.push(describe(methodErrors)+'.');
       if(unsupported.size) reasons.push((state.mode==='table'?'Исключите столбцы с неподдерживаемыми ячейками: ':'Добавьте ячейки в исключения: ')+describe(unsupported)+'.');
       if(reasons.length) throw new Error(reasons.join(' ')+' Затем обновите предпросмотр.');
       if(!cells.length) throw new Error('Все ячейки исключены или пусты. Выберите данные для выгрузки.');

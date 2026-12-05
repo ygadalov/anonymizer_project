@@ -70,7 +70,7 @@ with sync_playwright() as pw:
     page.get_by_label("Действие для Контрагент",exact=True).select_option("alias")
     page.get_by_label("Действие для Сумма",exact=True).select_option("skip")
     counterparty=page.get_by_label("Действие для Контрагент",exact=True)
-    for action, expected in [('keep','ООО «Тест»'),('skip','Исключено'),('alias','ID-')]:
+    for action, expected in [('keep','ООО «Тест»'),('skip','Исключено'),('alias','Объект ')]:
         counterparty.select_option(action)
         page.locator("#safePreview").click()
         row=page.locator("#safeRows tr").filter(has=page.get_by_role('cell',name='4',exact=True))
@@ -115,7 +115,7 @@ with sync_playwright() as pw:
       const sheet=w.worksheets[0];
       return [records.original.map(c=>c.address),sheet.getCell('A2').value,sheet.getCell('B2').value,sheet.getCell('A1').value,sheet.getCell('C1').value,sheet.getCell('C2').value];
     }""",[list(table_file),table_key.decode()])
-    assert table_check[0]==['B2','D2','B3','D3','B4','B5'] and table_check[1].startswith('ID-')
+    assert table_check[0]==['B2','D2','B3','D3','B4','B5'] and table_check[1].startswith('Объект ')
     assert table_check[2:]==[None,'Контрагент','Просрочка, дни',14]
     page.locator("label:has(#destInternal)").click()
     assert page.locator("#colsTable").is_visible()
@@ -205,6 +205,59 @@ with sync_playwright() as pw:
     upload("#aiLoadProfileFirst","rules.json",profile)
     page.wait_for_function("document.querySelector('#aiPendingProfile').textContent.includes('применены')")
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
+    typed=page.evaluate("""async()=>{const w=new ExcelJS.Workbook(),s=w.addWorksheet('Типы');
+      s.addRow(['Компания','Сумма','Количество','Месяц','Квартал','Дата оплаты','Флаг']);
+      s.addRow(['00077',1250,10,new Date('2024-02-13Z'),new Date('2024-05-12Z'),new Date('2024-07-12Z'),false]);
+      s.addRow(['00077',1750,20,new Date('2024-02-16Z'),new Date('2024-05-19Z'),new Date('2024-07-19Z'),true]);
+      return Array.from(await w.xlsx.writeBuffer());}""")
+    upload("#file","typed.xlsx",bytes(typed))
+    page.get_by_label("Действие для Флаг",exact=True).wait_for()
+    def action(name):
+        return page.get_by_label("Действие для "+name,exact=True)
+    assert action("Флаг").locator("option").evaluate_all("opts=>opts.map(o=>o.value)")==["","keep","skip"]
+    for column,method in [("Компания","code"),("Сумма","round"),("Количество","synthetic"),("Месяц","month"),
+                          ("Квартал","quarter"),("Дата оплаты","entityShift"),("Флаг","keep")]:
+        action(column).select_option(method)
+    page.get_by_label("Шаг округления для Сумма",exact=True).fill("500")
+    page.locator("#safePreview").click()
+    page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Выберите столбец сущности')")
+    page.get_by_label("Столбец сущности для Дата оплаты",exact=True).select_option("1")
+    page.locator("#safePreview").click()
+    page.locator("#safePassword").fill("long local test phrase")
+    page.locator("#safeBuild").click()
+    typed_xlsx=saved("#safeSave")
+    typed_key=saved("#safeSaveKey")
+    values=page.evaluate("""async ([raw,key])=>{
+      const bytes=Uint8Array.from(raw);
+      const data=await SafeKey.open(key,bytes,'long local test phrase');
+      const zip=await JSZip.loadAsync(bytes);
+      const xml=await zip.file('xl/worksheets/sheet1.xml').async('string');
+      const doc=new DOMParser().parseFromString(xml,'application/xml');
+      return {cells:Object.fromEntries([...doc.querySelectorAll('c')].map(c=>[c.getAttribute('r'),c.textContent])),
+        original:Object.fromEntries(data.original.map(c=>[c.address,c.value]))};
+    }""",[list(typed_xlsx),typed_key.decode()])
+    from datetime import date
+    cells=values["cells"]
+    assert cells["A2"].startswith("CODE-") and cells["A2"]==cells["A3"]
+    assert cells["B2"]=="1500" and cells["B3"]=="2000"
+    assert 0<=int(cells["C2"])<=100000 and cells["C2"]!="10"
+    assert cells["D2"].startswith("2024-02-01") and cells["E2"].startswith("2024-04-01")
+    shifted=[date.fromisoformat(cells[c][:10]) for c in ["F2","F3"]]
+    assert 1<=abs((shifted[0]-date(2024,7,12)).days)<=30 and (shifted[1]-shifted[0]).days==7
+    assert cells["G2"]=="0" and values["original"]["B2"]==1250
+    assert values["original"]["F2"].startswith("2024-07-12")
+    page.locator("#tabRestore").click()
+    upload("#safeReturn","Export.xlsx",typed_xlsx)
+    upload("#safeKeyFile","Export.redactkey",typed_key)
+    page.locator("#safeUnlock").fill("long local test phrase")
+    exact=saved("#safeRestore")
+    checked=page.evaluate("""async raw=>{
+      const w=new ExcelJS.Workbook(); await w.xlsx.load(Uint8Array.from(raw));
+      const s=w.getWorksheet('Типы');
+      return [s.getCell('A2').value,s.getCell('B2').value,s.getCell('C2').value,
+        s.getCell('D2').value.toISOString(),s.getCell('F3').value.toISOString(),s.getCell('G2').value];
+    }""",list(exact))
+    assert checked==['00077',1250,10,'2024-02-13T00:00:00.000Z','2024-07-19T00:00:00.000Z',False]
     assert not errors,errors
     assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
     print('Offline browser export and exact XLSX restoration passed')
