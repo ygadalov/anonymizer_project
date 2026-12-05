@@ -20,7 +20,7 @@
 
   // ---------- Переключение режимов ----------
   // вкладки по порядку: Таблица Excel · Документ Word · Восстановить по ключу
-  const MODES = [['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
+  const MODES = [['safe', 'tabSafe', 'modeSafe'], ['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
   function setMode(mode) {
     for (const [m, tab, panel] of MODES) {
       $(panel).classList.toggle('hidden', m !== mode);

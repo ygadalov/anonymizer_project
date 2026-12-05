@@ -72,14 +72,16 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label="Режим">
-    <button class="tab" role="tab" id="tabRedact" aria-selected="true" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Таблица Excel</button>
+    <button class="tab" role="tab" id="tabSafe" aria-selected="true" aria-controls="modeSafe">XLSX для ИИ</button>
+    <button class="tab" role="tab" id="tabRedact" aria-selected="false" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Внутренний режим Excel</button>
     <button class="tab" role="tab" id="tabDoc" aria-selected="false" aria-controls="modeDoc" title="Обезличивание документов .docx"><svg class="i i20" aria-hidden="true"><use href="#i-file-text"></use></svg>Документ Word</button>
     <button class="tab" role="tab" id="tabRestore" aria-selected="false" aria-controls="modeRestore"><svg class="i i20" aria-hidden="true"><use href="#i-undo-2"></use></svg>Восстановить по ключу</button>
   </div>
 
   <button class="btn secondary hidden" type="button" id="cancelRead">Отменить проверку/чтение файла</button>
 
-  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact">
+  {{FILE:src/safe-panel.html}}
+  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="hidden"><p>Внутренний режим сохраняет формулы и оформление. Для передачи XLSX внешнему сервису выберите «XLSX для ИИ».</p>
 
   <!-- Шаг 1 -->
   <section class="card" id="step1">
@@ -192,7 +194,7 @@
     <div class="row-controls toolbar">
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <span class="spacer"></span>
-      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Для внешней передачи</button>
+      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа (прежний режим)</button>
       <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
     </div>
     <div id="previewStats" class="small muted"></div>
@@ -323,6 +325,7 @@
 
   <!-- ===== Режим восстановления ===== -->
   <div id="modeRestore" role="tabpanel" aria-labelledby="tabRestore" class="hidden">
+    <section class="card"><h2>Точное восстановление XLSX для ИИ</h2><label>Исходная выгрузка <input id="safeReturn" type="file" accept=".xlsx"></label><label>Отдельный ключ <input id="safeKeyFile" type="file" accept=".redactkey"></label><label>Пароль <input id="safeUnlock" type="password"></label><button class="btn" id="safeRestore">Восстановить значения XLSX</button><p role="status" id="safeRestoreStatus"></p></section>
     <section class="card" id="r1">
       <h2 class="h2 step"><span class="num">1</span>Файл и ключ</h2>
       <div class="grid2">
@@ -420,6 +423,9 @@
 <script>{{FILE:src/freesheet.js}}</script>
 <script>{{FILE:src/app.js}}</script>
 <script>{{FILE:src/restore.js}}</script>
+<script>{{FILE:src/safe-key.js}}</script>
+<script>{{FILE:src/safe-xlsx.js}}</script>
+<script>{{FILE:src/safe-app.js}}</script>
 <script>{{FILE:src/dropdown.js}}</script>
 <script>{{FILE:src/tooltip.js}}</script>
 <script>{{FILE:src/info-tooltip.js}}</script>

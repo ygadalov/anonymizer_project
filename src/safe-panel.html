@@ -1,0 +1,19 @@
+<section id="modeSafe" role="tabpanel" aria-labelledby="tabSafe" class="card">
+<h2>Подготовить XLSX для ИИ</h2>
+<p>Выберите диапазон видимого листа. Формулы, скрытые ячейки, оформление и вложения исключаются. По ключу можно восстановить значения выбранных ячеек.</p>
+<label>Исходная книга <input id="safeFile" type="file" accept=".xlsx"></label>
+<p id="safeInventory"></p>
+<label>Лист <select id="safeSheet"></select></label>
+<label>Диапазон <input id="safeRange" placeholder="B2:D20"></label>
+<label>Исключить адреса через запятую <input id="safeExclude" placeholder="B5, C6"></label>
+<label>Текст <select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
+<label>Числа, даты и логические значения <select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
+<label>Обязательные секреты, по одному на строку <textarea id="safeSecrets"></textarea></label>
+<button type="button" class="btn" id="safePreview">Показать предпросмотр</button>
+<pre id="safeRows"></pre>
+<label>Пароль для нового ключа <input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label>
+<button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button>
+<div><button class="btn" id="safeSave" disabled>Скачать XLSX для ИИ</button>
+<button class="btn" id="safeSaveKey" disabled>Скачать зашифрованный ключ</button></div>
+<p role="status" id="safeStatus"></p>
+</section>

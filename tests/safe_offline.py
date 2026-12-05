@@ -1,0 +1,80 @@
+"""Run against the built HTML with Playwright, optionally set CHROMIUM_PATH."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+    context = browser.new_context(offline=True)
+    page = context.new_page()
+    requests, errors = [], []
+    page.on("request", lambda r: requests.append(r.url))
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto((root / "Redact_v6.4.html").as_uri())
+    book = page.evaluate("""async () => {
+      const w=new ExcelJS.Workbook(), s=w.addWorksheet('Private');
+      s.getCell('B3').value='000123'; s.getCell('C3').value=false;
+      s.getCell('B4').value='000123'; s.getCell('C4').value=123;
+      s.getCell('B5').value=new Date('2024-01-01T00:00:00Z');
+      s.getCell('C5').value={formula:'1+1',result:2};
+      s.getCell('B3').note='Private note';
+      w.addWorksheet('Invisible',{state:'veryHidden'}).getCell('A1').value='Secret';
+      return Array.from(await w.xlsx.writeBuffer());
+    }""")
+    page.locator("#safeFile").set_input_files(dict(name="source.xlsx", mimeType="application/octet-stream", buffer=bytes(book)))
+    page.wait_for_function("document.querySelector('#safeSheet').options.length===1")
+    assert "veryHidden" in page.locator("#safeInventory").inner_text()
+    page.locator("#safeRange").fill("B3:C5")
+    page.locator("#safeValues").select_option("keep")
+    page.locator("#safePreview").click()
+    page.wait_for_function("document.querySelector('#safeRows').textContent.includes('C5')")
+    assert page.locator("#safeBuild").is_disabled()
+    page.locator("#safeExclude").fill("C5")
+    page.locator("#safePreview").click()
+    page.locator("#safePassword").fill("long local test phrase")
+    page.locator("#safeBuild").click()
+    page.locator("#safeSave").wait_for()
+    def saved(button):
+        with page.expect_download() as info:
+            page.locator(button).click(timeout=5000)
+        return info.value.path().read_bytes()
+    exported=saved("#safeSave")
+    key=saved("#safeSaveKey")
+    from zipfile import ZipFile
+    from io import BytesIO
+    with ZipFile(BytesIO(exported)) as archive:
+        assert len(archive.namelist()) == 5
+        sheet=archive.read("xl/worksheets/sheet1.xml")
+        assert b"000123" not in sheet and b"<f>" not in sheet
+    page.locator("#tabRestore").click()
+    def upload(selector, name, data):
+        page.locator(selector).set_input_files(dict(name=name,mimeType="application/octet-stream",buffer=data))
+    upload("#safeReturn","Export.xlsx",exported)
+    upload("#safeKeyFile","Export.redactkey",key)
+    page.locator("#safeUnlock").fill("long local test phrase")
+    restored=saved("#safeRestore")
+    values=page.evaluate("""async b=>{
+      const w=new ExcelJS.Workbook(); await w.xlsx.load(Uint8Array.from(b));
+      const s=w.getWorksheet('Private');return ['B3','C3','B4','C4','B5','C5'].map(a=>{const v=s.getCell(a).value;return v instanceof Date?v.toISOString():v});
+    }""",list(restored))
+    assert values == ['000123',False,'000123',123,'2024-01-01T00:00:00.000Z',None],values
+    rejection=page.evaluate("""async ()=>{
+      const cells=[{address:'A1',type:'number',value:1250}];
+      const bytes=await SafeXlsx.write(cells);
+      async function rejected(input,secrets) {
+        try {await SafeXlsx.verify(input,cells,secrets);return false;}catch{return true;}
+      }
+      const zip=await JSZip.loadAsync(bytes);
+      const path='xl/worksheets/sheet1.xml';
+      const sheet=await zip.file(path).async('string');
+      zip.file(path,sheet.replace('1250','1251'),{createFolders:false});
+      const wrong=await rejected(await zip.generateAsync({type:'uint8array'}),[]);
+      zip.file(path,sheet,{createFolders:false});zip.file('docProps/custom.xml','<p/>');
+      return [wrong,await rejected(await zip.generateAsync({type:'uint8array'}),[]),await rejected(bytes,['1.25e3'])];
+    }""")
+    assert all(rejection),rejection
+    assert not errors,errors
+    assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
+    print('Offline browser export and exact XLSX restoration passed')
+    browser.close()

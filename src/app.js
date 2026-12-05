@@ -49,11 +49,7 @@
     toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
   }
 
-  // ---------- localStorage: запоминаем настройки для одинаковой структуры файла ----------
-  const store = {
-    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* недоступно — не страшно */ } },
-  };
+  const store = new Map();
   const layoutKey = (an = S.an) => an ? 'anon-layout:' + A.cyrb128(an.columns.map(c => c.name).join('␟'))[0].toString(36) : null;
 
   // ---------- Загрузка файла ----------
