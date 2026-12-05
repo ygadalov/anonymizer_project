@@ -903,7 +903,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 <button class="btn secondary" id="aiSaveProfile"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
 <label class="btn secondary"><svg class="i i20"><use href="#i-folder-open"></use></svg>Загрузить настройки<input id="aiLoadProfile" type="file" accept=".json" hidden></label></div>
 <p id="aiRulesInfo" role="status" class="small muted"></p>
-    <div id="aiTable"><p class="small muted">Для каждого столбца выберите, какие значения попадут в XLSX. «Оставить исходные значения» передаёт их без изменений. Заголовок настраивается отдельно.</p><div class="table-scroll"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Значения для ИИ</th><th>Заголовок в выгрузке</th></tr></thead><tbody id="aiColumns"></tbody></table></div></div>
+    <div id="aiTable"><p class="small muted">Для каждого столбца выберите, какие значения попадут в XLSX. «Оставить исходные значения» передаёт их без изменений. Заголовок настраивается отдельно. Строки «Итого» и «Всего» исключаются, чтобы исходные итоги не раскрывали преобразованные значения.</p><div class="table-scroll"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Значения для ИИ</th><th>Заголовок в выгрузке</th></tr></thead><tbody id="aiColumns"></tbody></table></div></div>
     <div class="row-controls" id="aiFree">
       <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="">Выберите действие</option><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
       <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
@@ -5783,18 +5783,19 @@ const SafeXlsx = (() => {
     renderRows();
   }
   $('aiOnlyChanged').onchange=refreshPreviewRows;
-  function previewStats(lines) {
+  function previewStats(lines,totalRows) {
     let changed=0, kept=0, excluded=0, pending=0;
     for(const entry of lines) {
       if(entry[3]) {
         if(needsReview(entry)) changed++;
         else kept++;
-      } else if(entry[2]==='Исключено') excluded++;
+      } else if(entry[2]==='Исключено'||entry[2]==='Итоговая строка исключена') excluded++;
       else pending++;
     }
     const format=value=>value.toLocaleString('ru-RU');
     const parts=['Ячеек к выгрузке: '+format(changed+kept),
       'заменено: '+format(changed),'без изменений: '+format(kept),'исключено: '+format(excluded)];
+    if(totalRows) parts.push('итоговых строк исключено: '+format(totalRows));
     if(pending) parts.push('требуют решения: '+format(pending));
     $('aiPreviewStats').textContent=parts.join(' · ');
     show('aiLegendExcluded',excluded>0);
@@ -5910,7 +5911,7 @@ const SafeXlsx = (() => {
   function detectKinds(sheet) {
     const types=new Map();
     sheet.eachRow((row,r)=>{
-      if(row.hidden || r<=state.an.headerRow) return;
+      if(row.hidden || r<=state.an.headerRow || state.an.totalsRows.has(r)) return;
       row.eachCell(cell=>{
         if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
         const source=sourceValue(cell);
@@ -6083,7 +6084,7 @@ const SafeXlsx = (() => {
     const table=state.mode==='table';
     const typesByColumn=new Map(), unsupportedCells=[];
     sheet.eachRow((row,r)=>{
-      if(row.hidden || (table && r<state.an.headerRow)) return;
+      if(row.hidden || (table && (r<state.an.headerRow || state.an.totalsRows.has(r)))) return;
       row.eachCell(cell=>{
         if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
         const type=valueType(sourceValue(cell));
@@ -6347,11 +6348,17 @@ const SafeXlsx = (() => {
       const values=$('safeValues').value, texts=$('safeText').value;
       const missing=new Set(), unsupported=new Set(), missingHeaders=new Set(), methodErrors=new Set(), shifts=new Map();
       const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
+      const table=state.mode==='table';
+      const totals=table?state.an.totalsRows:new Set();
+      const excludedTotals=new Set();
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
         if(cell.isMerged && cell.master!==cell) continue;
         const v=sourceValue(cell);
-        const table=state.mode==='table';
+        if(v!=null && totals.has(r)) {
+          excludedTotals.add(r);
+          lines.push([src,'','Итоговая строка исключена','']);continue;
+        }
         const rule=table?choices.get(state)?.get(c):null;
         const columnAction=rule?.action;
         const isHeader=table && r===state.an.headerRow;
@@ -6381,7 +6388,7 @@ const SafeXlsx = (() => {
             ? {type:'string',value:rule?.header==='custom'?rule.label.trim():'Столбец '+address(1,c).slice(0,-1)}
             : await transformValue(value,type,isHeader?'keep':action,rule,alias,shifts,sheet,r);
         } catch(error) {
-          methodErrors.add(src+' — '+error.message);
+          methodErrors.add(src+' — '+error.message.replace(/[.!?]+$/, ''));
           lines.push([src,String(value),error.message,'']);continue;
         }
         if(turn!==revision) return;
@@ -6392,7 +6399,7 @@ const SafeXlsx = (() => {
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,value==null?'':String(value),String(out),dst]);
       }
-      arrangePreview(lines); previewStats(lines); refreshPreviewRows(); show('safeResult',true);
+      arrangePreview(lines); previewStats(lines,excludedTotals.size); refreshPreviewRows(); show('safeResult',true);
       const describe=set=>[...set].slice(0,6).join(', ')+(set.size>6?' и ещё '+(set.size-6):'');
       const reasons=[];
       if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');

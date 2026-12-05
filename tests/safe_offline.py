@@ -209,11 +209,15 @@ with sync_playwright() as pw:
       s.addRow(['Компания','Сумма','Количество','Месяц','Квартал','Дата оплаты','Флаг','Дата сверки']);
       s.addRow(['00077',1250,10,'13.02.2024',new Date('2024-05-12Z'),new Date('2024-07-12Z'),false,'31.02.2024']);
       s.addRow(['00077',1750,20,'2024-02-16',new Date('2024-05-19Z'),new Date('2024-07-19Z'),true,'19.07.2024']);
+      s.addRow(['Итого',{formula:'SUM(B2:B3)',result:3000},30,'Итого']);
+      s.getCell('A918').value='Всего'; s.getCell('D918').value='Всего';
       return Array.from(await w.xlsx.writeBuffer());}""")
     upload("#file","typed.xlsx",bytes(typed))
     page.get_by_label("Действие для Флаг",exact=True).wait_for()
     def action(name):
         return page.get_by_label("Действие для "+name,exact=True)
+    page.locator("#aiSuggest").click()
+    assert action("Сумма").input_value()=="keep"
     assert action("Флаг").locator("option").evaluate_all("opts=>opts.map(o=>o.value)")==["","keep","skip"]
     for column,method in [("Компания","code"),("Сумма","round"),("Количество","synthetic"),("Месяц","month"),
                           ("Квартал","quarter"),("Дата оплаты","entityShift"),("Флаг","keep")]:
@@ -243,6 +247,8 @@ with sync_playwright() as pw:
     page.locator("#safePreview").click()
     page.locator("#safePassword").fill("long local test phrase")
     page.locator("#safeBuild").click()
+    assert "итоговых строк исключено: 2" in page.locator("#aiPreviewStats").inner_text()
+    assert "Итоговая строка исключена" in page.locator("#safeRows").inner_text()
     typed_xlsx=saved("#safeSave")
     typed_key=saved("#safeSaveKey")
     values=page.evaluate("""async ([raw,key])=>{
@@ -256,6 +262,8 @@ with sync_playwright() as pw:
     }""",[list(typed_xlsx),typed_key.decode()])
     from datetime import date
     cells=values["cells"]
+    assert "A4" not in cells and "B4" not in cells and "A918" not in cells and "D918" not in cells
+    assert "A918" not in values["original"]
     assert cells["A2"].startswith("CODE-") and cells["A2"]==cells["A3"]
     assert cells["B2"]=="1500" and cells["B3"]=="2000"
     assert 0<=int(cells["C2"])<=100000 and cells["C2"]!="10"

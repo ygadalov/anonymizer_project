@@ -28,18 +28,19 @@
     renderRows();
   }
   $('aiOnlyChanged').onchange=refreshPreviewRows;
-  function previewStats(lines) {
+  function previewStats(lines,totalRows) {
     let changed=0, kept=0, excluded=0, pending=0;
     for(const entry of lines) {
       if(entry[3]) {
         if(needsReview(entry)) changed++;
         else kept++;
-      } else if(entry[2]==='Исключено') excluded++;
+      } else if(entry[2]==='Исключено'||entry[2]==='Итоговая строка исключена') excluded++;
       else pending++;
     }
     const format=value=>value.toLocaleString('ru-RU');
     const parts=['Ячеек к выгрузке: '+format(changed+kept),
       'заменено: '+format(changed),'без изменений: '+format(kept),'исключено: '+format(excluded)];
+    if(totalRows) parts.push('итоговых строк исключено: '+format(totalRows));
     if(pending) parts.push('требуют решения: '+format(pending));
     $('aiPreviewStats').textContent=parts.join(' · ');
     show('aiLegendExcluded',excluded>0);
@@ -155,7 +156,7 @@
   function detectKinds(sheet) {
     const types=new Map();
     sheet.eachRow((row,r)=>{
-      if(row.hidden || r<=state.an.headerRow) return;
+      if(row.hidden || r<=state.an.headerRow || state.an.totalsRows.has(r)) return;
       row.eachCell(cell=>{
         if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
         const source=sourceValue(cell);
@@ -328,7 +329,7 @@
     const table=state.mode==='table';
     const typesByColumn=new Map(), unsupportedCells=[];
     sheet.eachRow((row,r)=>{
-      if(row.hidden || (table && r<state.an.headerRow)) return;
+      if(row.hidden || (table && (r<state.an.headerRow || state.an.totalsRows.has(r)))) return;
       row.eachCell(cell=>{
         if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
         const type=valueType(sourceValue(cell));
@@ -592,11 +593,17 @@
       const values=$('safeValues').value, texts=$('safeText').value;
       const missing=new Set(), unsupported=new Set(), missingHeaders=new Set(), methodErrors=new Set(), shifts=new Map();
       const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
+      const table=state.mode==='table';
+      const totals=table?state.an.totalsRows:new Set();
+      const excludedTotals=new Set();
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
         if(cell.isMerged && cell.master!==cell) continue;
         const v=sourceValue(cell);
-        const table=state.mode==='table';
+        if(v!=null && totals.has(r)) {
+          excludedTotals.add(r);
+          lines.push([src,'','Итоговая строка исключена','']);continue;
+        }
         const rule=table?choices.get(state)?.get(c):null;
         const columnAction=rule?.action;
         const isHeader=table && r===state.an.headerRow;
@@ -626,7 +633,7 @@
             ? {type:'string',value:rule?.header==='custom'?rule.label.trim():'Столбец '+address(1,c).slice(0,-1)}
             : await transformValue(value,type,isHeader?'keep':action,rule,alias,shifts,sheet,r);
         } catch(error) {
-          methodErrors.add(src+' — '+error.message);
+          methodErrors.add(src+' — '+error.message.replace(/[.!?]+$/, ''));
           lines.push([src,String(value),error.message,'']);continue;
         }
         if(turn!==revision) return;
@@ -637,7 +644,7 @@
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,value==null?'':String(value),String(out),dst]);
       }
-      arrangePreview(lines); previewStats(lines); refreshPreviewRows(); show('safeResult',true);
+      arrangePreview(lines); previewStats(lines,excludedTotals.size); refreshPreviewRows(); show('safeResult',true);
       const describe=set=>[...set].slice(0,6).join(', ')+(set.size>6?' и ещё '+(set.size-6):'');
       const reasons=[];
       if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');
