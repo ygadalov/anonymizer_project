@@ -5922,13 +5922,67 @@ const SafeXlsx = (() => {
     }
     reset();
   }
+  function sourceValue(cell) {
+    const parsed=state.grid.rows[cell.row]?.[cell.col];
+    return parsed?.rich && !parsed.f ? parsed.v : cell.value;
+  }
+  function valueType(value) {
+    if(value==null) return 'blank';
+    if(value instanceof Date && Number.isFinite(value.getTime())) return 'date';
+    if(typeof value==='number' && Number.isFinite(value)) return 'number';
+    if(typeof value==='string' || typeof value==='boolean') return typeof value;
+    return 'unsupported';
+  }
+  const analyticalHeader=/^(?:сумма(?: долга| задолженности| оплаты)?|задолженность|остаток|дата(?: отч[её]та| оплаты| платежа| поставки| документа)?|дни просрочки|просрочка, дни|количество|ставка|ставка, %|срок оплаты|просрочен)$/iu;
+  const identityHeader=/^(?:контрагент|организация|клиент|покупатель|поставщик|дебитор|кредитор|инн(?: ?контрагента)?|код (?:контрагента|клиента|договора)|номер договора|фио)$/iu;
+
+  function quickStart() {
+    const sheet=book.getWorksheet(state.name);
+    const table=state.mode==='table';
+    const typesByColumn=new Map(), unsupportedCells=[];
+    sheet.eachRow((row,r)=>{
+      if(row.hidden || (table && r<state.an.headerRow)) return;
+      row.eachCell(cell=>{
+        if(sheet.getColumn(cell.col).hidden || (cell.isMerged && cell.master!==cell)) return;
+        const type=valueType(sourceValue(cell));
+        if(type==='unsupported') unsupportedCells.push(cell.address);
+        if(table && (r!==state.an.headerRow || type==='unsupported') && type!=='blank') {
+          if(!typesByColumn.has(cell.col)) typesByColumn.set(cell.col,new Set());
+          typesByColumn.get(cell.col).add(type);
+        }
+      });
+    });
+    const details=[];
+    if(table) {
+      const proposed=new Map(), kept=[], skipped=[];
+      for(const col of state.an.columns) {
+        const types=typesByColumn.get(col.c);
+        const analytical=analyticalHeader.test(col.name);
+        const action=types?.has('unsupported')?'skip':
+          analytical && types?.size && [...types].every(type=>['number','date','boolean'].includes(type))?'keep':'alias';
+        if(action==='keep') kept.push(col.name);
+        if(action==='skip') skipped.push(col.name);
+        proposed.set(col.c,{action,header:analytical || identityHeader.test(col.name)?'keep':'neutral'});
+      }
+      selectRules(c=>proposed.get(c.c).action,proposed);
+      if(kept.length) details.push('Исходные значения попадут в XLSX: '+kept.join(', ')+'.');
+      if(skipped.length) details.push('Столбцы с формулами или неподдерживаемыми значениями исключены: '+skipped.join(', ')+'.');
+    } else {
+      const excluded=new Set($('safeExclude').value.toUpperCase().split(/[\s,;]+/).filter(Boolean));
+      for(const address of unsupportedCells) excluded.add(address);
+      $('safeExclude').value=[...excluded].join(', ');
+      $('safeText').value='alias';
+      $('safeValues').value='skip';
+      reset();
+      details.push('Текст заменён псевдонимами. Числа, даты и логические значения исключены.');
+      if(unsupportedCells.length) details.push('Формулы и неподдерживаемые ячейки добавлены в исключения.');
+    }
+    $('aiRulesInfo').textContent=['Правила готовы. Проверьте предпросмотр.',...details].join(' ');
+    $('safePreview').click();
+  }
   function preset(name) {
     if(state.mode==='table') {
-      selectRules(col=>{
-        if(name==='reset') return '';
-        if(name==='all') return 'alias';
-        return window.Anon.suggest(col).method==='keep'?'':'alias';
-      });
+      selectRules(()=>name==='reset'?'':'alias');
     } else {
       $('safeText').value=name==='reset'?'':'alias';
       $('safeValues').value=name==='all'?'skip':'';
@@ -5936,12 +5990,11 @@ const SafeXlsx = (() => {
     }
     const messages={
       reset:'Выбор методов сброшен.',
-      all:state.mode==='table'?'Всем столбцам назначены псевдонимы. Проверьте предпросмотр.':'Текст заменяется псевдонимами. Числа, даты и логические значения исключены.',
-      suggest:state.mode==='table'?'Методы подобраны по заголовкам. Для остальных столбцов выберите действие.':'Для текста выбран псевдоним. Укажите действие для чисел, дат и логических значений.'
+      all:state.mode==='table'?'Всем столбцам назначены псевдонимы. Проверьте предпросмотр.':'Текст заменяется псевдонимами. Числа, даты и логические значения исключены.'
     };
     $('aiRulesInfo').textContent=messages[name];
   }
-  $('aiSuggest').onclick=()=>preset('suggest');
+  $('aiSuggest').onclick=quickStart;
   $('aiAll').onclick=()=>preset('all');
   $('aiReset').onclick=()=>preset('reset');
 
@@ -6059,9 +6112,8 @@ const SafeXlsx = (() => {
       const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
-        const parsed=state.grid.rows[r]?.[c];
-        if(parsed?.slave) continue;
-        const v=parsed?.rich && !parsed.f ? parsed.v : cell.value;
+        if(cell.isMerged && cell.master!==cell) continue;
+        const v=sourceValue(cell);
         const table=state.mode==='table';
         const rule=table?choices.get(state)?.get(c):null;
         const columnAction=rule?.action;
@@ -6074,8 +6126,8 @@ const SafeXlsx = (() => {
         if(table && (r<state.an.headerRow || columnAction==='skip')) {
           lines.push([src,'','Исключено','']);continue;
         }
-        const type=v==null?'blank':v instanceof Date?'date':typeof v;
-        if(!['number','string','date','boolean','blank'].includes(type) || (type==='number'&&!Number.isFinite(v))) {
+        const type=valueType(v);
+        if(type==='unsupported') {
           lines.push([src,'',table?'Исключите столбец: формула или неподдерживаемое значение':'Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); unsupported.add(table?columnNames.get(c) || src:src);continue;
         }
         const action=columnAction || (state.mode==='table'?'':type==='string'?texts:values);

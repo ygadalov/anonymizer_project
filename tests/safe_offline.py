@@ -45,7 +45,18 @@ with sync_playwright() as pw:
     assert page.get_by_label("Действие для Контрагент",exact=True).input_value()==""
     page.locator("#aiSuggest").click()
     assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
-    assert page.get_by_label("Действие для Сумма",exact=True).input_value()==""
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
+    assert page.get_by_label("Действие для Дни просрочки",exact=True).input_value()=="keep"
+    assert page.get_by_label("Заголовок для Контрагент",exact=True).input_value()=="keep"
+    page.locator("#safeResult").wait_for(state="visible")
+    assert page.locator("#safeBuild").is_enabled()
+    page.locator("#safePassword").fill("long local test phrase")
+    page.locator("#safeBuild").click()
+    with page.expect_download() as quick_file:
+        page.locator("#safeSave").click()
+    assert quick_file.value.path().read_bytes().startswith(b"PK")
+    assert page.locator("#safeSaveKey").is_enabled()
+    page.get_by_label("Действие для Сумма",exact=True).select_option("")
     assert page.locator("#aiColumns select").first.bounding_box()["width"]==264
     assert page.locator("#aiArea").is_hidden()
     page.locator("#safePreview").click()
