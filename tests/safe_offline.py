@@ -22,7 +22,7 @@ with sync_playwright() as pw:
     assert page.locator("#safeSettings").is_hidden()
     book = page.evaluate("""async () => {
       const w=new ExcelJS.Workbook(), s=w.addWorksheet('Private');
-      s.getCell('B2').value='Контрагент';s.getCell('C2').value='Сумма';
+      s.getCell('B2').value='Контрагент';s.getCell('C2').value='Сумма';s.getCell('D2').value='Дни просрочки';s.getCell('D3').value=14;
       s.getCell('B3').value='000123'; s.getCell('C3').value=false;
       s.getCell('B4').value={richText:[{text:'ООО '},{text:'«Тест»',font:{bold:true}}]}; s.getCell('C4').value=123;
       s.getCell('B5').value=new Date('2024-01-01T00:00:00Z');
@@ -62,6 +62,13 @@ with sync_playwright() as pw:
         row=page.locator("#safeRows tr").filter(has=page.get_by_role('cell',name='4',exact=True))
         page.locator("#safeResult").wait_for(state="visible")
         assert expected in row.locator("td").nth(1).inner_text()
+    page.get_by_label("Заголовок для Контрагент",exact=True).select_option("keep")
+    page.get_by_label("Действие для Дни просрочки",exact=True).select_option("keep")
+    page.get_by_label("Заголовок для Дни просрочки",exact=True).select_option("custom")
+    page.locator("#safePreview").click()
+    page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Укажите новый заголовок')")
+    assert page.locator("#safeBuild").is_disabled()
+    page.get_by_label("Новое название для Дни просрочки",exact=True).fill("Просрочка, дни")
     with page.expect_download() as profile_download:
         page.locator("#aiSaveProfile").click()
     profile=profile_download.value.path().read_bytes()
@@ -92,9 +99,10 @@ with sync_playwright() as pw:
       const records=await SafeKey.open(key,bytes,'long local test phrase');
       const w=new ExcelJS.Workbook(); await w.xlsx.load(bytes);
       const sheet=w.worksheets[0];
-      return [records.original.map(c=>c.address),sheet.getCell('A2').value,sheet.getCell('B2').value];
+      return [records.original.map(c=>c.address),sheet.getCell('A2').value,sheet.getCell('B2').value,sheet.getCell('A1').value,sheet.getCell('C1').value,sheet.getCell('C2').value];
     }""",[list(table_file),table_key.decode()])
-    assert table_check[0]==['B2','B3','B4','B5'] and table_check[1].startswith('ID-') and table_check[2] is None
+    assert table_check[0]==['B2','D2','B3','D3','B4','B5'] and table_check[1].startswith('ID-')
+    assert table_check[2:]==[None,'Контрагент','Просрочка, дни',14]
     page.locator("label:has(#destInternal)").click()
     assert page.locator("#colsTable").is_visible()
     assert page.locator("#safeExport").is_hidden()

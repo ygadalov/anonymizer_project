@@ -709,7 +709,9 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 
 #aiTable .ai-action { width: 264px; min-width: 264px; }
 #aiTable td:nth-child(3) { max-width: 26rem; overflow-wrap: anywhere; }
-#aiTable select { width: 264px; }
+#aiTable select[data-column] { width: 264px; }
+#aiTable .ai-heading { min-width: 13rem; }
+#aiTable .ai-heading input { width: 100%; margin-top: var(--space-1); }
 #aiRulesInfo:empty { display: none; }
 #safeResult .pair { min-width: 8rem; }
 
@@ -886,7 +888,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 <button class="btn secondary" id="aiSaveProfile"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
 <label class="btn secondary"><svg class="i i20"><use href="#i-folder-open"></use></svg>Загрузить настройки<input id="aiLoadProfile" type="file" accept=".json" hidden></label></div>
 <p id="aiRulesInfo" role="status" class="small muted"></p>
-    <div class="table-scroll" id="aiTable"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Для ИИ</th></tr></thead><tbody id="aiColumns"></tbody></table></div>
+    <div id="aiTable"><p class="small muted">Для каждого столбца выберите, какие значения попадут в XLSX. «Оставить исходные значения» передаёт их без изменений. Заголовок настраивается отдельно.</p><div class="table-scroll"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Значения для ИИ</th><th>Заголовок в выгрузке</th></tr></thead><tbody id="aiColumns"></tbody></table></div></div>
     <div class="row-controls" id="aiFree">
       <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="">Выберите действие</option><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
       <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
@@ -5878,20 +5880,45 @@ const SafeXlsx = (() => {
         select.add(new Option(label,key));
       const saved=rules.get(column.c);
       if(saved && saved.method===cfg?.method) select.value=saved.action;
-      else rules.delete(column.c);
-      const highlight=()=>row.classList.toggle('active',['alias','skip'].includes(select.value));
-      highlight();
-      select.onchange=()=>{highlight();rules.set(column.c,{method:cfg?.method,action:select.value});reset();};
-      select.dataset.column=column.c; row.insertCell().append(select);
+      const heading=row.insertCell();
+      heading.className='ai-heading';
+      const header=document.createElement('select'), label=document.createElement('input');
+      header.setAttribute('aria-label','Заголовок для '+column.name);
+      header.add(new Option('Нейтральный заголовок','neutral'));
+      header.add(new Option('Оставить исходный','keep'));
+      header.add(new Option('Задать свой','custom'));
+      header.value=saved?.header || 'neutral';
+      label.type='text';
+      label.maxLength=120;
+      label.value=saved?.label || '';
+      label.placeholder='Название для выгрузки';
+      label.setAttribute('aria-label','Новое название для '+column.name);
+      const sync=()=>{
+        row.classList.toggle('active',['alias','skip'].includes(select.value));
+        header.disabled=label.disabled=select.value==='skip';
+        label.classList.toggle('hidden',header.value!=='custom' || header.disabled);
+        rules.set(column.c,{method:cfg?.method,action:select.value,header:header.value,label:label.value});
+      };
+      for(const field of [select,header,label]) field.onchange=()=>{sync();reset();};
+      label.oninput=label.onchange;
+      select.dataset.column=column.c;
+      select.syncRule=sync;
+      row.insertBefore(document.createElement('td'),heading).append(select);
+      heading.append(header,label);
+      sync();
     }
   }
-  function selectRules(getAction) {
-    const rules=choices.get(state), columns=new Map(state.an.columns.map(col=>[col.c,col]));
-    for(const select of $('aiColumns').querySelectorAll('select')) {
-      const c=Number(select.dataset.column), action=getAction(columns.get(c));
-      select.value=action;
-      select.closest("tr").classList.toggle("active",action==="alias"||action==="skip");
-      rules.set(c,{method:state.cols[c]?.method,action});
+  function selectRules(getAction, restored) {
+    const columns=new Map(state.an.columns.map(col=>[col.c,col]));
+    for(const select of $('aiColumns').querySelectorAll('select[data-column]')) {
+      const c=Number(select.dataset.column);
+      select.value=getAction(columns.get(c));
+      if(restored) {
+        const rule=restored.get(c);
+        select.closest('tr').querySelector('.ai-heading select').value=rule?.header || 'neutral';
+        select.closest('tr').querySelector('.ai-heading input').value=rule?.label || '';
+      }
+      select.syncRule();
     }
     reset();
   }
@@ -5928,10 +5955,11 @@ const SafeXlsx = (() => {
     const current=state;
     try {
       const table=state.mode==='table';
-      const profile={format:'redact-ai-settings',version:2,mode:state.mode};
+      const profile={format:'redact-ai-settings',version:3,mode:state.mode};
       if(table) {
         profile.header=state.an.headerRow;
-        profile.actions=[...$('aiColumns').querySelectorAll('select')].map(el=>[Number(el.dataset.column),el.value]);
+        profile.actions=[...choices.get(state)].map(([c,rule])=>
+          [c,rule.action,rule.header,rule.header==='custom'?rule.label:'']);
         profile.layout=await layoutSignature(state.an.columns);
       } else {
         profile.range=$('safeRange').value; profile.exclude=$('safeExclude').value;
@@ -5949,7 +5977,7 @@ const SafeXlsx = (() => {
     try {
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
-      if(p?.format!=='redact-ai-settings'||![1,2].includes(p.version)||!['table','free'].includes(p.mode)) throw Error();
+      if(p?.format!=='redact-ai-settings'||![1,2,3].includes(p.version)||!['table','free'].includes(p.mode)) throw Error();
       if(p.mode==='free' || p.version===1) {
       if(typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
       const bounds=p.range.trim().toUpperCase().split(':');
@@ -5969,9 +5997,10 @@ const SafeXlsx = (() => {
         if(await layoutSignature(columns)!==p.layout) throw new Error('Заголовки или порядок столбцов отличаются от сохранённых.');
         actions=new Map();
         const valid=new Set(columns.map(c=>c.c));
-        for(const [c,action] of p.actions) {
+        for(const [c,action,header,label] of p.actions) {
           if(!valid.has(c)||actions.has(c)||!['','skip','keep','alias'].includes(action)) throw Error();
-          actions.set(c,action);
+          if(p.version===3 && (!['neutral','keep','custom'].includes(header)||typeof label!=='string'||label.length>120)) throw Error();
+          actions.set(c,{action,header:p.version===3?header:action==='keep'?'keep':'neutral',label:p.version===3?label:''});
         }
       } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
       if(state!==current || revision!==currentRevision) return;
@@ -5981,7 +6010,7 @@ const SafeXlsx = (() => {
           $('headerRow').value=p.header;
           $('headerRow').dispatchEvent(new Event('change'));
         }
-        selectRules(c=>actions.get(c.c)||'');
+        selectRules(c=>actions.get(c.c)?.action||'',actions);
       } else { $('safeText').value=p.text; $('safeValues').value=p.values; }
       if(p.mode==='free') { $('safeRange').value=p.range; $('safeExclude').value=p.exclude; }
       reset();
@@ -6026,43 +6055,52 @@ const SafeXlsx = (() => {
       const replaced=new Set();
       const cells=[], original=[], lines=[], secretSet=new Set($('safeSecrets').value.split(/\r?\n/).filter(Boolean));
       const values=$('safeValues').value, texts=$('safeText').value;
-      const missing=new Set(), unsupported=new Set();
+      const missing=new Set(), unsupported=new Set(), missingHeaders=new Set();
       const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
         const parsed=state.grid.rows[r]?.[c];
         if(parsed?.slave) continue;
         const v=parsed?.rich && !parsed.f ? parsed.v : cell.value;
-        if(v==null) continue;
+        const table=state.mode==='table';
+        const rule=table?choices.get(state)?.get(c):null;
+        const columnAction=rule?.action;
+        const isHeader=table && r===state.an.headerRow;
+        const replaceHeader=isHeader && rule?.header!=='keep';
+        if(v==null && !(replaceHeader && columnAction && columnAction!=='skip')) continue;
         if(excludes.has(src)||sheet.getRow(r).hidden||sheet.getColumn(c).hidden) {
           lines.push([src,'','Исключено','']); continue;
         }
-        const table=state.mode==='table';
-        const columnAction=table?choices.get(state)?.get(c)?.action:null;
         if(table && (r<state.an.headerRow || columnAction==='skip')) {
           lines.push([src,'','Исключено','']);continue;
         }
-        let type=v instanceof Date?'date':typeof v;
-        if(!['number','string','date','boolean'].includes(type) || (type==='number'&&!Number.isFinite(v))) {
+        const type=v==null?'blank':v instanceof Date?'date':typeof v;
+        if(!['number','string','date','boolean','blank'].includes(type) || (type==='number'&&!Number.isFinite(v))) {
           lines.push([src,'',table?'Исключите столбец: формула или неподдерживаемое значение':'Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); unsupported.add(table?columnNames.get(c) || src:src);continue;
         }
         const action=columnAction || (state.mode==='table'?'':type==='string'?texts:values);
         if(!action) {missing.add(table?columnNames.get(c) || src:type==='string'?'Текст':'Числа, даты и логические значения'); lines.push([src,String(v),'Выберите действие','']);continue;}
         if(action==='skip'){lines.push([src,'','Исключено','']);continue;}
         const value=type==='date'?v.toISOString():v;
-        const neutralHeader=table && r===state.an.headerRow && action==='alias';
-        const out=neutralHeader?'Столбец '+address(1,c).slice(0,-1):action==='alias'?await alias(String(value)):value;
+        if(replaceHeader && rule?.header==='custom' && !rule.label.trim()) {
+          missingHeaders.add(columnNames.get(c) || src);
+          lines.push([src,String(value),'Укажите новый заголовок','']);continue;
+        }
+        const out=replaceHeader
+          ? (rule?.header==='custom'?rule.label.trim():'Столбец '+address(1,c).slice(0,-1))
+          : !isHeader && action==='alias'?await alias(String(value)):value;
         if(turn!==revision) return;
-        if(action==='alias') replaced.add(value);
+        if((replaceHeader || (!isHeader && action==='alias')) && out!==value) replaced.add(value);
         const dst=address(r-start.row+1,c-start.col+1);
-        cells.push({address:dst,type:action==='alias'?'string':type,value:out});
+        cells.push({address:dst,type:replaceHeader || (!isHeader && action==='alias')?'string':type,value:out});
         original.push({address:src,output:dst,type,value,published:out});
-        lines.push([src,String(value),String(out),dst]);
+        lines.push([src,value==null?'':String(value),String(out),dst]);
       }
       arrangePreview(lines); offset=0; renderRows(); show('safeResult',true);
       const describe=set=>[...set].slice(0,6).join(', ')+(set.size>6?' и ещё '+(set.size-6):'');
       const reasons=[];
       if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');
+      if(missingHeaders.size) reasons.push('Укажите новый заголовок: '+describe(missingHeaders)+'.');
       if(unsupported.size) reasons.push((state.mode==='table'?'Исключите столбцы с неподдерживаемыми ячейками: ':'Добавьте ячейки в исключения: ')+describe(unsupported)+'.');
       if(reasons.length) throw new Error(reasons.join(' ')+' Затем обновите предпросмотр.');
       if(!cells.length) throw new Error('Все ячейки исключены или пусты. Выберите данные для выгрузки.');

@@ -13,7 +13,7 @@
 <button class="btn secondary" id="aiSaveProfile"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
 <label class="btn secondary"><svg class="i i20"><use href="#i-folder-open"></use></svg>Загрузить настройки<input id="aiLoadProfile" type="file" accept=".json" hidden></label></div>
 <p id="aiRulesInfo" role="status" class="small muted"></p>
-    <div class="table-scroll" id="aiTable"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Для ИИ</th></tr></thead><tbody id="aiColumns"></tbody></table></div>
+    <div id="aiTable"><p class="small muted">Для каждого столбца выберите, какие значения попадут в XLSX. «Оставить исходные значения» передаёт их без изменений. Заголовок настраивается отдельно.</p><div class="table-scroll"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Значения для ИИ</th><th>Заголовок в выгрузке</th></tr></thead><tbody id="aiColumns"></tbody></table></div></div>
     <div class="row-controls" id="aiFree">
       <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="">Выберите действие</option><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
       <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
