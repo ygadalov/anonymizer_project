@@ -435,3 +435,5 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 #aiTable select { width: 264px; }
 #aiRulesInfo:empty { display: none; }
 #safeResult .pair { min-width: 8rem; }
+
+.row-controls.export-modes { align-items: center; flex-wrap: nowrap; }
