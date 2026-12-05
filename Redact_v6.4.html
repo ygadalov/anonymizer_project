@@ -716,6 +716,8 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 #safeResult .pair { min-width: 8rem; }
 
 .row-controls.export-modes { align-items: center; flex-wrap: nowrap; }
+
+.row-controls.safe-pagination { align-items: center; flex-wrap: nowrap; column-gap: var(--space-2); }
 </style>
 <script>
   // тема до отрисовки, чтобы не мигало: сохранённый выбор или системная
@@ -899,7 +901,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
   <section class="card hidden" id="safeResult">
     <h2 class="h2 step"><span class="num">3</span><span id="aiPreviewTitle">Предпросмотр</span></h2>
     <div class="table-scroll"><table class="data preview"><thead><tr id="aiPreviewHead"></tr></thead><tbody id="safeRows"></tbody></table></div>
-    <div class="row-controls"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
+    <div class="row-controls safe-pagination"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
   </section>
   <p id="safeStatus" class="small" role="status"></p>
   <section class="card hidden" id="safeExport">
