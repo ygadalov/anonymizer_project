@@ -12,6 +12,10 @@ with sync_playwright() as pw:
     page.on("request", lambda r: requests.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto((root / "Redact_v6.4.html").as_uri())
+    tip=page.get_by_role("button",name="О режимах экспорта")
+    tip.focus()
+    page.locator(".tt-body").filter(has_text="Внутренний режим").wait_for(state="visible")
+    page.keyboard.press("Tab")
     assert page.locator("#safeSettings").is_hidden()
     page.locator("#file").set_input_files(dict(name="broken.xlsx", mimeType="application/octet-stream", buffer=b"broken"))
     page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('Не удалось прочитать')")
@@ -28,12 +32,7 @@ with sync_playwright() as pw:
       return Array.from(await w.xlsx.writeBuffer());
     }""")
     page.locator("#file").set_input_files(dict(name="source.xlsx", mimeType="application/octet-stream", buffer=bytes(book)))
-    page.locator("#colsTable select").first.wait_for()
-    assert page.locator("#safeSettings").is_hidden()
-    page.locator("#btnAIExport").click()
     page.locator("#aiColumns select").first.wait_for()
-    assert page.locator("#colsTable").is_visible()
-    assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
     assert page.get_by_role("tab",name="Таблица Excel").count()==1
     assert "скрытый" in page.locator("#sheet").inner_text()
     page.locator("#headerRow").fill("2")
@@ -118,10 +117,10 @@ with sync_playwright() as pw:
     }""",[list(table_file),table_key.decode()])
     assert table_check[0]==['B2','D2','B3','D3','B4','B5'] and table_check[1].startswith('ID-')
     assert table_check[2:]==[None,'Контрагент','Просрочка, дни',14]
-    page.locator("#btnAIExport").click()
+    page.locator("label:has(#destInternal)").click()
     assert page.locator("#colsTable").is_visible()
     assert page.locator("#safeExport").is_hidden()
-    page.locator("#btnAIExport").click()
+    page.locator("label:has(#destAI)").click()
     assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
     page.locator('label:has(input[name=sheetMode][value=free])').click()
     assert page.locator("#aiFree").is_visible()
@@ -188,7 +187,6 @@ with sync_playwright() as pw:
       return Array.from(await w.xlsx.writeBuffer());}""")
     upload("#file","many.xlsx",bytes(large))
     page.wait_for_function("document.querySelector('#sheet').textContent.includes('Тест')")
-    page.locator("#btnAIExport").click()
     page.locator("#aiAll").click()
     page.locator("#safePreview").click()
     page.locator("#safeNext").wait_for(state="visible")
