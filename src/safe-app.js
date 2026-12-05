@@ -15,7 +15,35 @@
     if(!areaSettings.has(state)) areaSettings.set(state,{});
     areaSettings.get(state)[areaMode]=Object.fromEntries(areaFields.map(id=>[id,$(id).value]));
   }
-  let previewRows=[], tableRows=[], previewColumns=[], offset=0;
+  let previewRows=[], tableRows=[], previewColumns=[], visibleRows=[], offset=0;
+  const needsReview=([,before,after,dest])=>!dest || before!==after;
+  function refreshPreviewRows() {
+    const table=state.mode==='table';
+    visibleRows=table?tableRows:previewRows;
+    if($('aiOnlyChanged').checked) {
+      visibleRows=table?tableRows.filter(([,entries])=>[...entries.values()].some(needsReview)):
+        previewRows.filter(needsReview);
+    }
+    offset=0;
+    renderRows();
+  }
+  $('aiOnlyChanged').onchange=refreshPreviewRows;
+  function previewStats(lines) {
+    let changed=0, kept=0, excluded=0, pending=0;
+    for(const entry of lines) {
+      if(entry[3]) {
+        if(needsReview(entry)) changed++;
+        else kept++;
+      } else if(entry[2]==='Исключено') excluded++;
+      else pending++;
+    }
+    const format=value=>value.toLocaleString('ru-RU');
+    const parts=['Ячеек к выгрузке: '+format(changed+kept),
+      'заменено: '+format(changed),'без изменений: '+format(kept),'исключено: '+format(excluded)];
+    if(pending) parts.push('требуют решения: '+format(pending));
+    $('aiPreviewStats').textContent=parts.join(' · ');
+    show('aiLegendExcluded',excluded>0);
+  }
   function arrangePreview(lines) {
     previewRows=lines;
     const table=state.mode==='table';
@@ -42,7 +70,8 @@
   }
   function tablePreviewRow(number,entries) {
     const row=document.createElement('tr');
-    row.insertCell().textContent=number;
+    const index=row.insertCell();
+    index.className='rownum'; index.textContent=number;
     for(const col of previewColumns) {
       const td=row.insertCell(), entry=entries.get(col.c);
       if(!entry) continue;
@@ -52,7 +81,7 @@
         const pair=document.createElement('div');pair.className='pair';
         const old=document.createElement('span'), next=document.createElement('span');
         old.className='rv rv-detected'; next.className='rv rv-token';
-        old.textContent=before;next.textContent='→ '+after;
+        old.title=old.textContent=before; next.title=after; next.textContent='→ '+after;
         pair.append(old,next);td.append(pair);
       } else {
         td.textContent=after;
@@ -65,9 +94,9 @@
   const show=(id,visible)=>$(id).classList.toggle('hidden',!visible);
   function renderRows() {
     const body=document.createDocumentFragment();
-    const table=state.mode==='table', count=table?tableRows.length:previewRows.length;
-    if(table) for(const [number,entries] of tableRows.slice(offset,offset+pageSize)) body.append(tablePreviewRow(number,entries));
-    else for(const [src,before,after,dest] of previewRows.slice(offset,offset+pageSize)) {
+    const table=state.mode==='table', count=visibleRows.length;
+    if(table) for(const [number,entries] of visibleRows.slice(offset,offset+pageSize)) body.append(tablePreviewRow(number,entries));
+    else for(const [src,before,after,dest] of visibleRows.slice(offset,offset+pageSize)) {
       const row=document.createElement('tr');
       for(const [index,value] of [src,before,after,dest].entries()) {
         const td=row.insertCell(), span=document.createElement('span');
@@ -79,7 +108,7 @@
       body.append(row);
     }
     $('safeRows').replaceChildren(body);
-    $('safeCount').textContent=count ? (table?'Строки ':'Ячейки ')+(offset+1)+'–'+Math.min(offset+pageSize,count)+' из '+count : 'Диапазон пуст';
+    $('safeCount').textContent=count ? (table?'Строки ':'Ячейки ')+(offset+1)+'–'+Math.min(offset+pageSize,count)+' из '+count : ($('aiOnlyChanged').checked?'Изменений и замечаний нет':'Диапазон пуст');
     show('safePrev',offset>0); show('safeNext',offset+pageSize<count);
   }
   $('safePrev').onclick=()=>{offset-=pageSize;renderRows();};
@@ -92,7 +121,7 @@
   function reset() {
     revision++;
     plan = exported = null;
-    previewRows=[]; tableRows=[]; previewColumns=[]; offset=0; $('safeRows').replaceChildren();
+    previewRows=[]; tableRows=[]; previewColumns=[]; visibleRows=[]; offset=0; $('safeRows').replaceChildren();
     show('safeResult',false);
     for (const id of ['safeBuild','safeSave','safeSaveKey']) $(id).disabled = true;
     status($('safeExport').classList.contains('hidden')?'':'Выберите действия и нажмите «Показать предпросмотр».');
@@ -430,7 +459,7 @@
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,value==null?'':String(value),String(out),dst]);
       }
-      arrangePreview(lines); offset=0; renderRows(); show('safeResult',true);
+      arrangePreview(lines); previewStats(lines); refreshPreviewRows(); show('safeResult',true);
       const describe=set=>[...set].slice(0,6).join(', ')+(set.size>6?' и ещё '+(set.size-6):'');
       const reasons=[];
       if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');

@@ -50,6 +50,9 @@ with sync_playwright() as pw:
     assert page.get_by_label("Заголовок для Контрагент",exact=True).input_value()=="keep"
     page.locator("#safeResult").wait_for(state="visible")
     assert page.locator("#safeBuild").is_enabled()
+    assert page.locator("#safeResult .legend").get_by_text("найдено", exact=True).is_visible()
+    assert page.locator("#safeResult .legend").get_by_text("замена", exact=True).is_visible()
+    assert "без изменений:" in page.locator("#aiPreviewStats").inner_text()
     page.locator("#safePassword").fill("long local test phrase")
     page.locator("#safeBuild").click()
     with page.expect_download() as quick_file:
@@ -136,6 +139,10 @@ with sync_playwright() as pw:
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
     page.locator("#safeExport").wait_for(state="visible")
+    page.locator("#aiOnlyChanged").check()
+    assert page.locator("#safeRows").get_by_text("C3",exact=True).count()==0
+    assert page.locator("#safeRows").get_by_text("C5",exact=True).is_visible()
+    assert page.locator("#safeBuild").is_enabled()
     page.locator("#safePassword").fill("long local test phrase")
     page.locator("#safeBuild").click()
     page.locator("#safeSave").wait_for()

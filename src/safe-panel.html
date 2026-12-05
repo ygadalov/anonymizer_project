@@ -23,6 +23,14 @@
   </section>
   <section class="card hidden" id="safeResult">
     <h2 class="h2 step"><span class="num">3</span><span id="aiPreviewTitle">Предпросмотр</span></h2>
+    <p id="aiPreviewStats" class="small muted"></p>
+    <div class="legend small muted">
+      <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
+      <span class="item"><span class="rv rv-token">замена</span>новое значение</span>
+      <span class="item" id="aiLegendExcluded"><span class="rv-empty" style="width:6ch" aria-hidden="true"></span>исключено из выгрузки</span>
+      <span class="spacer"></span>
+      <label class="chk"><input type="checkbox" id="aiOnlyChanged"> Только изменения и замечания</label>
+    </div>
     <div class="table-scroll"><table class="data preview"><thead><tr id="aiPreviewHead"></tr></thead><tbody id="safeRows"></tbody></table></div>
     <div class="row-controls safe-pagination"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
   </section>

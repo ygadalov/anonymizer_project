@@ -172,7 +172,7 @@ td.r, th.r { text-align: right; }
 .preview .pair { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .preview .pair .rv { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 .preview .line { display: flex; align-items: center; gap: var(--space-1); }
-#previewStats { margin: 0 0 var(--space-3); }
+#previewStats, #aiPreviewStats { margin: 0 0 var(--space-3); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; margin: 0 0 var(--space-3); }
 .legend .item { display: inline-flex; align-items: center; gap: var(--space-2); }
 
