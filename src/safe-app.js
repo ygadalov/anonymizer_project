@@ -51,7 +51,7 @@
     }
     return row;
   }
-  const pageSize=100;
+  const pageSize=25;
   const show=(id,visible)=>$(id).classList.toggle('hidden',!visible);
   function renderRows() {
     const body=document.createDocumentFragment();
@@ -124,7 +124,7 @@
     const settings=areaSettings.get(state)?.[areaMode] || defaults;
     for(const id of areaFields) $(id).value=settings[id];
     const table=state.mode==='table';
-    show('aiTable',table); show('aiFree',!table);
+    show('aiArea',!table); show('aiTable',table); show('aiFree',!table);
     if(!table) return;
     if(!choices.has(state)) choices.set(state,new Map());
     const rules=choices.get(state), body=$('aiColumns');
@@ -132,19 +132,28 @@
     for(const column of state.an.columns) {
       if(!column.nonEmpty && !sheet.getCell(state.an.headerRow,column.c).value) continue;
       const row=body.insertRow(), cfg=state.cols[column.c];
-      row.insertCell().textContent=column.letter+' · '+column.name;
+      const name=row.insertCell(), letter=document.createElement('b');
+      name.className='colname'; letter.textContent=column.letter;
+      name.append(letter,document.createTextNode(column.name));
       row.insertCell().textContent=window.Anon.TYPE_NAMES[column.detected] || 'Текст';
-      row.insertCell().textContent=column.samples.map(window.RedactUI.fmt).join(' · ');
+      const examples=row.insertCell(); examples.className='samples';
+      for(const value of column.samples) {
+        const sample=document.createElement('span');
+        sample.title=sample.textContent=window.RedactUI.fmt(value);
+        examples.append(sample);
+      }
       const select=document.createElement('select');
       select.setAttribute('aria-label','Действие для '+column.name);
-      const incompatible=['scale','shift','noise','round','smart'].includes(cfg?.method);
-      select.add(new Option(incompatible?'Выберите замену внутреннему методу':'Выберите действие',''));
+      if(['scale','shift','noise','round','smart'].includes(cfg?.method)) select.title='Для внутреннего метода требуется отдельное действие в режиме для ИИ';
+      select.add(new Option('Выберите действие',''));
       for(const [key,label] of [['alias','Заменить псевдонимом'],['skip','Исключить'],['keep','Оставить исходные значения']])
         select.add(new Option(label,key));
       const saved=rules.get(column.c);
       if(saved && saved.method===cfg?.method) select.value=saved.action;
       else rules.delete(column.c);
-      select.onchange=()=>{rules.set(column.c,{method:cfg?.method,action:select.value});reset();};
+      const highlight=()=>row.classList.toggle('active',['alias','skip'].includes(select.value));
+      highlight();
+      select.onchange=()=>{highlight();rules.set(column.c,{method:cfg?.method,action:select.value});reset();};
       select.dataset.column=column.c; row.insertCell().append(select);
     }
   }
@@ -153,6 +162,7 @@
     for(const select of $('aiColumns').querySelectorAll('select')) {
       const c=Number(select.dataset.column), action=getAction(columns.get(c));
       select.value=action;
+      select.closest("tr").classList.toggle("active",action==="alias"||action==="skip");
       rules.set(c,{method:state.cols[c]?.method,action});
     }
     reset();
@@ -190,13 +200,13 @@
     const current=state;
     try {
       const table=state.mode==='table';
-      const profile={format:'redact-ai-settings',version:1,mode:state.mode,
-        range:$('safeRange').value,exclude:$('safeExclude').value};
+      const profile={format:'redact-ai-settings',version:2,mode:state.mode};
       if(table) {
         profile.header=state.an.headerRow;
         profile.actions=[...$('aiColumns').querySelectorAll('select')].map(el=>[Number(el.dataset.column),el.value]);
         profile.layout=await layoutSignature(state.an.columns);
       } else {
+        profile.range=$('safeRange').value; profile.exclude=$('safeExclude').value;
         profile.text=$('safeText').value; profile.values=$('safeValues').value;
       }
       if(state!==current) return;
@@ -211,17 +221,22 @@
     try {
       if(file.size>2*1024*1024) throw Error();
       const p=JSON.parse(await file.text());
-      if(p?.format!=='redact-ai-settings'||p.version!==1||!['table','free'].includes(p.mode)||
-        typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
+      if(p?.format!=='redact-ai-settings'||![1,2].includes(p.version)||!['table','free'].includes(p.mode)) throw Error();
+      if(p.mode==='free' || p.version===1) {
+      if(typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
       const bounds=p.range.trim().toUpperCase().split(':');
       if(bounds.length>2) throw Error();
       const from=position(bounds[0]), to=position(bounds.at(-1));
       if(from.row>to.row||from.col>to.col) throw Error();
       RedactLimits.checkGrid(to.row-from.row+1,to.col-from.col+1);
       for(const token of p.exclude.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean)) position(token);
+      }
       let actions;
       if(p.mode==='table') {
         if(!Number.isInteger(p.header)||p.header<1||p.header>current.grid.maxRow||!Array.isArray(p.actions)) throw Error();
+        const bounds=book.getWorksheet(current.name).dimensions;
+        const full=address(p.header,bounds.left)+':'+address(bounds.bottom,bounds.right);
+        if(p.version===1 && (p.exclude.trim() || p.range.toUpperCase()!==full.toUpperCase())) throw new Error('В профиле ограничен диапазон. Используйте свободный лист или сохраните новые правила столбцов.');
         const columns=window.Anon.analyze(current.grid,p.header).columns;
         if(await layoutSignature(columns)!==p.layout) throw new Error('Заголовки или порядок столбцов отличаются от сохранённых.');
         actions=new Map();
@@ -240,10 +255,11 @@
         }
         selectRules(c=>actions.get(c.c)||'');
       } else { $('safeText').value=p.text; $('safeValues').value=p.values; }
-      $('safeRange').value=p.range; $('safeExclude').value=p.exclude; reset();
+      if(p.mode==='free') { $('safeRange').value=p.range; $('safeExclude').value=p.exclude; }
+      reset();
       $('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
     } catch(err) {
-      $('aiRulesInfo').textContent=err.message.startsWith('Заголовки')?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
+      $('aiRulesInfo').textContent=/^(Заголовки|В профиле)/.test(err.message)?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
     }
   };
   window.addEventListener('redact-loading',()=>{
@@ -269,12 +285,13 @@
     try {
       const sheet=book?.getWorksheet(state?.name);
       if(!sheet) throw new Error('Выберите видимый лист');
+      if(state.mode==='table') suggestRange();
       const coords=$('safeRange').value.trim().toUpperCase().split(':');
       if(coords.length>2) throw new Error('Выберите один прямоугольный диапазон');
       const start=position(coords[0]), end=position(coords.at(-1));
       if(end.row<start.row || end.col<start.col) throw new Error('Проверьте границы диапазона');
       RedactLimits.checkGrid(end.row-start.row+1,end.col-start.col+1);
-      const excludes=new Set($('safeExclude').value.toUpperCase().trim().split(/[\s,;]+/).filter(Boolean));
+      const excludes=new Set((state.mode==='free'?$('safeExclude').value:'').toUpperCase().trim().split(/[\s,;]+/).filter(Boolean));
       for(const token of excludes) position(token);
       const alias=await SafeKey.pseudonyms();
       if(turn!==revision) return;
@@ -283,7 +300,10 @@
       const values=$('safeValues').value, texts=$('safeText').value;
       let blocked=false;
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
-        const cell=sheet.getCell(r,c), src=cell.address, v=cell.value;
+        const cell=sheet.getCell(r,c), src=cell.address;
+        const parsed=state.grid.rows[r]?.[c];
+        if(parsed?.slave) continue;
+        const v=parsed?.rich && !parsed.f ? parsed.v : cell.value;
         if(v==null) continue;
         if(excludes.has(src)||sheet.getRow(r).hidden||sheet.getColumn(c).hidden) {
           lines.push([src,'','Исключено','']); continue;
@@ -294,8 +314,8 @@
           lines.push([src,'','Исключено','']);continue;
         }
         let type=v instanceof Date?'date':typeof v;
-        if(!['number','string','date','boolean'].includes(type) || cell.isMerged || (type==='number'&&!Number.isFinite(v))) {
-          lines.push([src,'','Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); blocked=true;continue;
+        if(!['number','string','date','boolean'].includes(type) || (type==='number'&&!Number.isFinite(v))) {
+          lines.push([src,'',table?'Исключите столбец: формула или неподдерживаемое значение':'Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); blocked=true;continue;
         }
         const action=columnAction || (state.mode==='table'?'':type==='string'?texts:values);
         if(!action) {blocked=true; lines.push([src,String(v),'Выберите действие','']);continue;}

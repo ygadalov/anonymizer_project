@@ -20,7 +20,7 @@ with sync_playwright() as pw:
       const w=new ExcelJS.Workbook(), s=w.addWorksheet('Private');
       s.getCell('B2').value='Контрагент';s.getCell('C2').value='Сумма';
       s.getCell('B3').value='000123'; s.getCell('C3').value=false;
-      s.getCell('B4').value='000123'; s.getCell('C4').value=123;
+      s.getCell('B4').value={richText:[{text:'ООО '},{text:'«Тест»',font:{bold:true}}]}; s.getCell('C4').value=123;
       s.getCell('B5').value=new Date('2024-01-01T00:00:00Z');
       s.getCell('C5').value={formula:'1+1',result:2};
       s.getCell('B3').note='Private note';
@@ -40,9 +40,19 @@ with sync_playwright() as pw:
     page.locator("#aiSuggest").click()
     assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()==""
-    assert page.locator("#aiColumns select").first.bounding_box()["width"]>=320
+    assert page.locator("#aiColumns select").first.bounding_box()["width"]==264
+    assert page.locator("#aiArea").is_hidden()
+    assert page.locator("#aiColumns tr.active").count()==1
+    assert page.locator("#aiColumns .samples span").count()>1
     page.get_by_label("Действие для Контрагент",exact=True).select_option("alias")
     page.get_by_label("Действие для Сумма",exact=True).select_option("skip")
+    counterparty=page.get_by_label("Действие для Контрагент",exact=True)
+    for action, expected in [('keep','ООО «Тест»'),('skip','Исключено'),('alias','ID-')]:
+        counterparty.select_option(action)
+        page.locator("#safePreview").click()
+        row=page.locator("#safeRows tr").filter(has=page.get_by_role('cell',name='4',exact=True))
+        page.locator("#safeResult").wait_for(state="visible")
+        assert expected in row.locator("td").nth(1).inner_text()
     with page.expect_download() as profile_download:
         page.locator("#aiSaveProfile").click()
     profile=profile_download.value.path().read_bytes()
@@ -119,7 +129,7 @@ with sync_playwright() as pw:
       const w=new ExcelJS.Workbook(); await w.xlsx.load(Uint8Array.from(b));
       const s=w.getWorksheet('Private');return ['B3','C3','B4','C4','B5','C5'].map(a=>{const v=s.getCell(a).value;return v instanceof Date?v.toISOString():v});
     }""",list(restored))
-    assert values == ['000123',False,'000123',123,'2024-01-01T00:00:00.000Z',None],values
+    assert values == ['000123',False,'ООО «Тест»',123,'2024-01-01T00:00:00.000Z',None],values
     rejection=page.evaluate("""async ()=>{
       const cells=[{address:'A1',type:'number',value:1250}];
       const bytes=await SafeXlsx.write(cells);
@@ -135,6 +145,18 @@ with sync_playwright() as pw:
       return [wrong,await rejected(await zip.generateAsync({type:'uint8array'}),[]),await rejected(bytes,['1.25e3'])];
     }""")
     assert all(rejection),rejection
+    page.locator("#tabRedact").click()
+    large=page.evaluate("""async()=>{const w=new ExcelJS.Workbook(),s=w.addWorksheet('Тест');
+      s.addRow(['Контрагент']); for(let i=1;i<=30;i++) s.addRow(['Компания '+i]);
+      return Array.from(await w.xlsx.writeBuffer());}""")
+    upload("#file","many.xlsx",bytes(large))
+    page.wait_for_function("document.querySelector('#sheet').textContent.includes('Тест')")
+    page.locator("#aiAll").click()
+    page.locator("#safePreview").click()
+    page.locator("#safeNext").wait_for(state="visible")
+    assert page.locator("#safeRows tr").count()==25
+    page.locator("#safeNext").click()
+    assert page.locator("#safeRows tr").count()==6
     assert not errors,errors
     assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
     print('Offline browser export and exact XLSX restoration passed')

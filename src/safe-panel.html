@@ -1,7 +1,7 @@
 <div id="modeSafe">
   <section class="card hidden" id="safeSettings">
     <h2 class="h2 step"><svg class="i i20"><use href="#i-shield-check"></use></svg>Правила выгрузки для ИИ</h2>
-    <div class="row-controls">
+    <div class="row-controls" id="aiArea">
       
       <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
       <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
@@ -29,6 +29,7 @@
   <p id="safeStatus" class="small" role="status"></p>
   <section class="card hidden" id="safeExport">
     <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
+    <p class="small muted">Для восстановления сохраните XLSX и отдельный ключ. Выберите оба файла во вкладке «Восстановить по ключу» и введите пароль.</p>
     <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить XLSX для ИИ</button></div>
     <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
   </section>
