@@ -1,0 +1,45 @@
+<div id="modeSafe">
+  <section class="card hidden" id="safeSettings">
+    <h2 class="h2 step"><svg class="i i20"><use href="#i-shield-check"></use></svg>Правила выгрузки для ИИ</h2>
+    <div class="row-controls" id="aiArea">
+      
+      <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
+      <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
+    </div>
+<div class="row-controls toolbar" id="aiTools">
+<button class="btn secondary" id="aiSuggest"><svg class="i i20" aria-hidden="true"><use href="#i-wand-sparkles"></use></svg>Подобрать методы</button>
+<button class="btn secondary" id="aiAll"><svg class="i i20" aria-hidden="true"><use href="#i-eye-off"></use></svg>Обезличить все</button>
+<button class="btn secondary" id="aiReset"><svg class="i i20" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg>Сбросить методы</button>
+<button class="btn secondary" id="aiSaveProfile"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
+<label class="btn secondary"><svg class="i i20"><use href="#i-folder-open"></use></svg>Загрузить настройки<input id="aiLoadProfile" type="file" accept=".json" hidden></label></div>
+<p id="aiRulesInfo" role="status" class="small muted"></p>
+    <div id="aiTable"><p class="small muted">Для каждого столбца выберите, какие значения попадут в XLSX. «Оставить исходные значения» передаёт их без изменений. Заголовок настраивается отдельно. Строки «Итого» и «Всего» исключаются, чтобы исходные итоги не раскрывали преобразованные значения.</p><div class="table-scroll"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th class="ai-action">Значения для ИИ</th><th>Заголовок в выгрузке</th></tr></thead><tbody id="aiColumns"></tbody></table></div></div>
+    <div class="row-controls" id="aiFree">
+      <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="">Выберите действие</option><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
+      <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
+    </div>
+    <details><summary>Контрольные слова и значения</summary><label class="field"><span class="caption">По одному значению на строку. Совпадение блокирует скачивание.</span><textarea id="safeSecrets"></textarea></label></details>
+    <div class="row-controls toolbar"><button type="button" class="btn secondary" id="safePreview"><svg class="i i20"><use href="#i-eye"></use></svg>Показать предпросмотр</button></div>
+  </section>
+  <section class="card hidden" id="safeResult">
+    <h2 class="h2 step"><span class="num">3</span><span id="aiPreviewTitle">Предпросмотр</span></h2>
+    <p id="aiPreviewStats" class="small muted"></p>
+    <div class="legend small muted">
+      <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
+      <span class="item"><span class="rv rv-token">замена</span>новое значение</span>
+      <span class="item" id="aiLegendExcluded"><span class="rv-empty" style="width:6ch" aria-hidden="true"></span>исключено из выгрузки</span>
+      <span class="spacer"></span>
+      <label class="chk"><input type="checkbox" id="aiOnlyChanged"> Только изменения и замечания</label>
+    </div>
+    <div class="table-scroll"><table class="data preview"><thead><tr id="aiPreviewHead"></tr></thead><tbody id="safeRows"></tbody></table></div>
+    <div class="row-controls safe-pagination"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
+  </section>
+  <p id="safeStatus" class="small" role="status"></p>
+  <section class="card hidden" id="safeExport">
+    <h2 class="h2 step"><span class="num">4</span>Скачать файл для ИИ и ключ</h2>
+    <p id="aiExportStatus" class="small" role="status"></p>
+    <p class="small muted">Для восстановления сохраните XLSX и отдельный ключ. Выберите оба файла во вкладке «Восстановить по ключу» и введите пароль.</p>
+    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button></div>
+    <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
+  </section>
+</div>

@@ -172,7 +172,7 @@ td.r, th.r { text-align: right; }
 .preview .pair { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .preview .pair .rv { max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
 .preview .line { display: flex; align-items: center; gap: var(--space-1); }
-#previewStats { margin: 0 0 var(--space-3); }
+#previewStats, #aiPreviewStats { margin: 0 0 var(--space-3); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; margin: 0 0 var(--space-3); }
 .legend .item { display: inline-flex; align-items: center; gap: var(--space-2); }
 
@@ -412,3 +412,42 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 .free-cell { white-space: nowrap; }
 @media (max-width: 760px) { .seg { display: flex; width: 100%; } .seg label { flex: 1; } .seg span { width: 100%; justify-content: center; text-align: center; } }
 .help-body a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+#modeSafe select, #modeSafe textarea, #modeSafe input { max-width: 100%; }
+#safeInventory, #safeStatus, #safeRestoreStatus { overflow-wrap: anywhere; }
+
+#modeSafe .row-controls { margin-bottom: var(--space-3); }
+#safeFileInfo:empty, #safeStatus:empty { display: none; }
+#modeSafe .preview td { white-space: normal; overflow-wrap: anywhere; }
+
+#modeRedact:not(.ai-mode) #modeSafe,
+.ai-mode #step2 > :not(.h2):not(.row-controls:first-of-type),
+.ai-mode #step2 .toolbar, .ai-mode #step2 .chk.table-only,
+.ai-mode #step3, .ai-mode #step4,
+.ai-mode .settings-line > :not(#btnClear):not(.ai-profile-entry):not(.spacer),
+#modeRedact:not(.ai-mode) .ai-profile-entry,
+#aiPendingProfile:empty { display:none; }
+#modeRedact > .row-controls { margin-bottom:var(--space-4); }
+#aiTable { margin-bottom:var(--space-4); }
+
+#modeRedact > .row-controls .seg input:checked + span { background:var(--ink); color:var(--surface); }
+
+#aiTable .ai-action { width: 264px; min-width: 264px; }
+#aiTable td:nth-child(3) { max-width: 26rem; overflow-wrap: anywhere; }
+#aiTable select[data-column] { width: 264px; }
+#aiTable .ai-heading { min-width: 13rem; }
+#aiTable .ai-heading input { width: 100%; margin-top: var(--space-1); }
+#aiRulesInfo:empty { display: none; }
+#safeResult .pair { min-width: 8rem; }
+
+.row-controls.export-modes { align-items: center; flex-wrap: nowrap; }
+
+#modeSafe .safe-pagination {
+  align-items: center;
+  flex-wrap: nowrap;
+  column-gap: var(--space-2);
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+#aiTable .ai-type-select { min-width: 10rem; }

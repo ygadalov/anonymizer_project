@@ -79,7 +79,11 @@
 
   <button class="btn secondary hidden" type="button" id="cancelRead">Отменить проверку/чтение файла</button>
 
-  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact">
+  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="ai-mode">
+    <div class="row-controls export-modes"><span class="seg" role="radiogroup" aria-label="Назначение файла">
+      <label><input id="destAI" type="radio" name="destination" checked><span>Для ИИ</span></label>
+      <label><input id="destInternal" type="radio" name="destination"><span>Внутренний режим</span></label>
+    </span><button type="button" class="info-tip" aria-label="О режимах экспорта"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip"><b>Для ИИ</b> — выгрузка выбранного листа XLSX с отдельным ключом восстановления.<br><b>Внутренний режим</b> сохраняет формулы и поддерживаемое оформление.</span></button></div>
 
   <!-- Шаг 1 -->
   <section class="card" id="step1">
@@ -95,6 +99,9 @@
       <label class="btn secondary"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="profileFile1" accept=".json,application/json" hidden></label>
       <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по столбцам, лист, строка заголовков и флажки. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
       <span class="small muted" id="pendingInfo"></span>
+      <label class="btn secondary ai-profile-entry"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="aiLoadProfileFirst" accept=".json,application/json" hidden></label>
+      <button class="info-tip ai-profile-entry" type="button" aria-label="О настройках для ИИ"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Выберите JSON, сохранённый в режиме «Для ИИ». Можно загрузить его до книги. Redact проверит заголовки и порядок столбцов перед применением.</span></button>
+      <span class="small muted ai-profile-entry" id="aiPendingProfile" role="status"></span>
       <span class="spacer"></span>
       <button class="btn danger hidden" id="btnClear" title="Убрать файл, настройки столбцов и предпросмотр, чтобы начать с другим файлом. Общие параметры шага 3 сохраняются"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
     </div>
@@ -159,6 +166,7 @@
     </div>
   </section>
 
+  {{FILE:src/safe-panel.html}}
   <!-- Шаг 3 -->
   <section class="card hidden" id="step3">
     <h2 class="h2 step"><span class="num">3</span>Общие параметры</h2>
@@ -192,8 +200,8 @@
     <div class="row-controls toolbar">
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <span class="spacer"></span>
-      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Для внешней передачи</button>
-      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа</button>
+      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
     </div>
     <div id="previewStats" class="small muted"></div>
     <div id="legend" class="legend small muted hidden">
@@ -294,7 +302,7 @@
       <div class="row-controls toolbar">
         <span class="small muted" id="dStats"></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
       </div>
       <div class="legend small muted">
         <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
@@ -323,6 +331,15 @@
 
   <!-- ===== Режим восстановления ===== -->
   <div id="modeRestore" role="tabpanel" aria-labelledby="tabRestore" class="hidden">
+    <section class="card">
+      <h2 class="h2 step"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Восстановить XLSX для ИИ</h2>
+      <div class="grid2">
+        <label class="drop drop-sm" id="safeReturnDrop"><input id="safeReturn" type="file" accept=".xlsx" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg><span class="body-strong">Исходная выгрузка XLSX</span><span class="small muted" id="safeReturnName">Перетащите файл или нажмите, чтобы выбрать</span></label>
+        <label class="drop drop-sm" id="safeKeyDrop"><input id="safeKeyFile" type="file" accept=".redactkey" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-key-round"></use></svg><span class="body-strong">Зашифрованный ключ</span><span class="small muted" id="safeKeyName">Выберите отдельный файл .redactkey</span></label>
+      </div>
+      <div class="keybox-row"><label class="field"><span class="caption">Пароль ключа</span><input id="safeUnlock" type="password" autocomplete="current-password"></label><button class="btn primary" id="safeRestore">Восстановить значения XLSX</button></div>
+      <p class="small" role="status" id="safeRestoreStatus"></p>
+    </section>
     <section class="card" id="r1">
       <h2 class="h2 step"><span class="num">1</span>Файл и ключ</h2>
       <div class="grid2">
@@ -420,6 +437,9 @@
 <script>{{FILE:src/freesheet.js}}</script>
 <script>{{FILE:src/app.js}}</script>
 <script>{{FILE:src/restore.js}}</script>
+<script>{{FILE:src/safe-key.js}}</script>
+<script>{{FILE:src/safe-xlsx.js}}</script>
+<script>{{FILE:src/safe-app.js}}</script>
 <script>{{FILE:src/dropdown.js}}</script>
 <script>{{FILE:src/tooltip.js}}</script>
 <script>{{FILE:src/info-tooltip.js}}</script>
