@@ -12,6 +12,10 @@ with sync_playwright() as pw:
     page.on("request", lambda r: requests.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto((root / "Redact_v6.4.html").as_uri())
+    tip=page.get_by_role("button",name="О режимах экспорта")
+    tip.focus()
+    page.locator(".tt-body").filter(has_text="Внутренний режим").wait_for(state="visible")
+    page.keyboard.press("Tab")
     assert page.locator("#safeSettings").is_hidden()
     page.locator("#file").set_input_files(dict(name="broken.xlsx", mimeType="application/octet-stream", buffer=b"broken"))
     page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('Не удалось прочитать')")
@@ -33,6 +37,8 @@ with sync_playwright() as pw:
     assert "скрытый" in page.locator("#sheet").inner_text()
     page.locator("#headerRow").fill("2")
     page.locator("#headerRow").dispatch_event("change")
+    assert page.locator("#safeExport").is_visible()
+    assert page.locator("#safeSave").is_disabled() and page.locator("#safeSaveKey").is_disabled()
     page.locator("#aiAll").click()
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="alias"
     page.locator("#aiReset").click()
@@ -42,6 +48,9 @@ with sync_playwright() as pw:
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()==""
     assert page.locator("#aiColumns select").first.bounding_box()["width"]==264
     assert page.locator("#aiArea").is_hidden()
+    page.locator("#safePreview").click()
+    page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('Сумма')")
+    assert page.locator("#safeExport").is_visible() and page.locator("#safeSave").is_disabled()
     assert page.locator("#aiColumns tr.active").count()==1
     assert page.locator("#aiColumns .samples span").count()>1
     page.get_by_label("Действие для Контрагент",exact=True).select_option("alias")
@@ -63,6 +72,7 @@ with sync_playwright() as pw:
     assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
     page.locator("#safePreview").click()
     page.locator("#safeExport").wait_for(state="visible")
+    assert page.locator("#safeRows tr").first.locator("td").first.inner_text()=="3"
     assert "Контрагент" in page.locator("#aiPreviewHead").inner_text()
     assert "Сумма" in page.locator("#aiPreviewHead").inner_text()
     assert "Исключено" in page.locator("#safeRows").inner_text()
@@ -103,7 +113,7 @@ with sync_playwright() as pw:
     page.locator("#safeExport").wait_for(state="visible")
     page.locator("#safeValues").click()
     page.locator(".dd-opt").filter(has_text="Исключить").click()
-    assert page.locator("#safeExport").is_hidden()
+    assert page.locator("#safeExport").is_visible() and page.locator("#safeSave").is_disabled()
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
     page.locator("#safeExport").wait_for(state="visible")
@@ -156,7 +166,7 @@ with sync_playwright() as pw:
     page.locator("#safeNext").wait_for(state="visible")
     assert page.locator("#safeRows tr").count()==25
     page.locator("#safeNext").click()
-    assert page.locator("#safeRows tr").count()==6
+    assert page.locator("#safeRows tr").count()==5
     assert not errors,errors
     assert not any(url.startswith(('https:', 'http:')) for url in requests),requests
     print('Offline browser export and exact XLSX restoration passed')

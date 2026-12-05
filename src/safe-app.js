@@ -1,7 +1,11 @@
 /* Offline XLSX workflow. Each edit invalidates any pending result. */
 (() => {
   const { $, download } = window.RedactUI;
-  const status = text => { $('safeStatus').textContent = text; };
+  function status(text) {
+    const hasExport=!$('safeExport').classList.contains('hidden');
+    $('safeStatus').textContent=hasExport?'':text;
+    $('aiExportStatus').textContent=hasExport?text:'';
+  }
   let revision = 0, book, state, plan, exported;
   const choices=new WeakMap(), areaSettings=new WeakMap();
   const areaFields=['safeRange','safeExclude','safeText','safeValues','safeSecrets'];
@@ -17,16 +21,22 @@
     const table=state.mode==='table';
     const head=$('aiPreviewHead');
     head.replaceChildren();
+    const headers=new Map();
     if(table) {
       const byRow=new Map(), used=new Set();
       for(const entry of lines) {
         const {row,col}=position(entry[0]);
+        used.add(col);
+        if(row===state.an.headerRow) { headers.set(col,entry); continue; }
         if(!byRow.has(row)) byRow.set(row,new Map());
-        byRow.get(row).set(col,entry); used.add(col);
+        byRow.get(row).set(col,entry);
       }
       tableRows=[...byRow]; previewColumns=state.an.columns.filter(c=>used.has(c.c));
     }
-    const names=table?['Строка',...previewColumns.map(c=>c.letter+' · '+c.name)]:['Ячейка','Было','Стало','В выгрузке'];
+    const names=table?['Строка',...previewColumns.map(c=>{
+      const header=headers.get(c.c);
+      return c.letter+' · '+c.name+(header?.[3] && header[2]!==c.name?' → '+header[2]:'');
+    })]:['Ячейка','Было','Стало','В выгрузке'];
     for(const name of names) {const th=document.createElement('th');th.textContent=name;head.append(th);}
     $('aiPreviewTitle').textContent=(table?'Предпросмотр таблицы':'Предпросмотр свободного листа')+' · '+state.name;
   }
@@ -83,9 +93,9 @@
     revision++;
     plan = exported = null;
     previewRows=[]; tableRows=[]; previewColumns=[]; offset=0; $('safeRows').replaceChildren();
-    show('safeResult',false); show('safeExport',false);
+    show('safeResult',false);
     for (const id of ['safeBuild','safeSave','safeSaveKey']) $(id).disabled = true;
-    status('');
+    status($('safeExport').classList.contains('hidden')?'':'Выберите действия и нажмите «Показать предпросмотр».');
   }
   for (const id of ['safeRange','safeText','safeValues','safeSecrets','safeExclude'])
     $(id).addEventListener($(id).tagName==='SELECT'?'change':'input', reset);
@@ -95,6 +105,7 @@
     exported = null;
     $('safeSave').disabled = $('safeSaveKey').disabled = true;
     $('safeBuild').disabled = !plan;
+    if(plan) status('Нажмите «Проверить и подготовить файлы», чтобы открыть скачивание.');
   });
   async function read(file) {
     if (!file) throw new Error('Выберите файл');
@@ -111,7 +122,8 @@
     const supported=book && /\.xlsx$/i.test(window.RedactUI.currentFile());
     const sheet=book?.getWorksheet(state?.name);
     const visible=sheet && (!sheet.state || sheet.state==='visible');
-    $('destinationHint').textContent=ai ? 'Выгрузка выбранного листа XLSX с отдельным ключом.' : 'Сохраняются формулы и поддерживаемое оформление.';
+    show('safeExport',Boolean(state && ai && supported && visible));
+    status(ai && state && supported && visible?'Выберите действия и нажмите «Показать предпросмотр».':'');
     show('safeSettings',Boolean(state && ai && supported && visible));
     if(!ai || !state) return;
     if(!supported || !visible) {
@@ -263,7 +275,7 @@
     }
   };
   window.addEventListener('redact-loading',()=>{
-    loading=true;areaMode=null;book=state=null;reset();show('safeSettings',false);
+    loading=true;areaMode=null;book=state=null;show('safeExport',false);reset();show('safeSettings',false);
     for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
   });
   window.addEventListener('redact-sheet',()=>{loading=false;refresh();});
@@ -298,7 +310,8 @@
       const replaced=new Set();
       const cells=[], original=[], lines=[], secretSet=new Set($('safeSecrets').value.split(/\r?\n/).filter(Boolean));
       const values=$('safeValues').value, texts=$('safeText').value;
-      let blocked=false;
+      const missing=new Set(), unsupported=new Set();
+      const columnNames=new Map(state.an.columns.map(col=>[col.c,col.name]));
       for(let r=start.row;r<=end.row;r++) for(let c=start.col;c<=end.col;c++) {
         const cell=sheet.getCell(r,c), src=cell.address;
         const parsed=state.grid.rows[r]?.[c];
@@ -315,10 +328,10 @@
         }
         let type=v instanceof Date?'date':typeof v;
         if(!['number','string','date','boolean'].includes(type) || (type==='number'&&!Number.isFinite(v))) {
-          lines.push([src,'',table?'Исключите столбец: формула или неподдерживаемое значение':'Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); blocked=true;continue;
+          lines.push([src,'',table?'Исключите столбец: формула или неподдерживаемое значение':'Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); unsupported.add(table?columnNames.get(c) || src:src);continue;
         }
         const action=columnAction || (state.mode==='table'?'':type==='string'?texts:values);
-        if(!action) {blocked=true; lines.push([src,String(v),'Выберите действие','']);continue;}
+        if(!action) {missing.add(table?columnNames.get(c) || src:type==='string'?'Текст':'Числа, даты и логические значения'); lines.push([src,String(v),'Выберите действие','']);continue;}
         if(action==='skip'){lines.push([src,'','Исключено','']);continue;}
         const value=type==='date'?v.toISOString():v;
         const neutralHeader=table && r===state.an.headerRow && action==='alias';
@@ -331,10 +344,15 @@
         lines.push([src,String(value),String(out),dst]);
       }
       arrangePreview(lines); offset=0; renderRows(); show('safeResult',true);
-      if(blocked || !cells.length) throw new Error('Проверьте отмеченные адреса и выбранные действия.');
+      const describe=set=>[...set].slice(0,6).join(', ')+(set.size>6?' и ещё '+(set.size-6):'');
+      const reasons=[];
+      if(missing.size) reasons.push('Выберите действие: '+describe(missing)+'.');
+      if(unsupported.size) reasons.push((state.mode==='table'?'Исключите столбцы с неподдерживаемыми ячейками: ':'Добавьте ячейки в исключения: ')+describe(unsupported)+'.');
+      if(reasons.length) throw new Error(reasons.join(' ')+' Затем обновите предпросмотр.');
+      if(!cells.length) throw new Error('Все ячейки исключены или пусты. Выберите данные для выгрузки.');
       plan={cells,records:{sheet:sheet.name,outputSheet:'Лист 1',original},secrets:[...secretSet],replaced};
       show('safeExport',true); $('safeBuild').disabled=false;
-      status('Проверьте значения перед созданием файлов.');
+      status('Проверьте предпросмотр, введите пароль от 15 символов и нажмите «Проверить и подготовить файлы».');
     } catch(e){if(turn===revision) status(e.message);}
   };
   $('safeBuild').onclick=async () => {

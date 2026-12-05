@@ -28,9 +28,10 @@
   </section>
   <p id="safeStatus" class="small" role="status"></p>
   <section class="card hidden" id="safeExport">
-    <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
+    <h2 class="h2 step"><span class="num">4</span>Скачать файл для ИИ и ключ</h2>
+    <p id="aiExportStatus" class="small" role="status"></p>
     <p class="small muted">Для восстановления сохраните XLSX и отдельный ключ. Выберите оба файла во вкладке «Восстановить по ключу» и введите пароль.</p>
-    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить XLSX для ИИ</button></div>
+    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button></div>
     <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
   </section>
 </div>
