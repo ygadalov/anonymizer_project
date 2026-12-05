@@ -79,11 +79,7 @@
 
   <button class="btn secondary hidden" type="button" id="cancelRead">Отменить проверку/чтение файла</button>
 
-  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="ai-mode">
-    <div class="row-controls export-modes"><span class="seg" role="radiogroup" aria-label="Назначение файла">
-      <label><input id="destAI" type="radio" name="destination" checked><span>Для ИИ</span></label>
-      <label><input id="destInternal" type="radio" name="destination"><span>Внутренний режим</span></label>
-    </span><button type="button" class="info-tip" aria-label="О режимах экспорта"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip"><b>Для ИИ</b> — выгрузка выбранного листа XLSX с отдельным ключом восстановления.<br><b>Внутренний режим</b> сохраняет формулы и поддерживаемое оформление.</span></button></div>
+  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact">
 
   <!-- Шаг 1 -->
   <section class="card" id="step1">
@@ -163,7 +159,6 @@
     </div>
   </section>
 
-  {{FILE:src/safe-panel.html}}
   <!-- Шаг 3 -->
   <section class="card hidden" id="step3">
     <h2 class="h2 step"><span class="num">3</span>Общие параметры</h2>
@@ -197,6 +192,7 @@
     <div class="row-controls toolbar">
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <span class="spacer"></span>
+      <button class="btn secondary" id="btnAIExport" aria-expanded="false" aria-controls="modeSafe" title="Проверить выгрузку значений выбранного листа XLSX и сохранить отдельный ключ"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Подготовить XLSX для ИИ</button>
       <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа</button>
       <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
     </div>
@@ -224,6 +220,7 @@
       </div>
     </div>
   </section>
+  {{FILE:src/safe-panel.html}}
   </div>
 
   <!-- ===== Режим «Документ Word» (src/docapp.js, src/docx.js) ===== -->

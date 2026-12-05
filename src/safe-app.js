@@ -9,7 +9,7 @@
   let revision = 0, book, state, plan, exported;
   const choices=new WeakMap(), areaSettings=new WeakMap();
   const areaFields=['safeRange','safeExclude','safeText','safeValues','safeSecrets'];
-  let loading=false, areaMode;
+  let loading=false, areaMode, open=false;
   function saveArea() {
     if(!state || !areaMode) return;
     if(!areaSettings.has(state)) areaSettings.set(state,{});
@@ -143,14 +143,16 @@
   }
   function refresh() {
     saveArea(); areaMode=null; reset(); $('aiRulesInfo').textContent='';
-    const ai=$('destAI').checked;
-    $('modeRedact').classList.toggle('ai-mode',ai);
+    const ai=open;
+    show('modeSafe',ai);
+    $('btnAIExport').setAttribute('aria-expanded',String(ai));
     state=loading?null:window.RedactUI.currentSheet();
     book=window.RedactUI.currentBook();
-    if(state) window.RedactUI.renderSheetOptions();
     const supported=book && /\.xlsx$/i.test(window.RedactUI.currentFile());
     const sheet=book?.getWorksheet(state?.name);
     const visible=sheet && (!sheet.state || sheet.state==='visible');
+    $('btnAIExport').disabled=!supported;
+    $('btnAIExport').title=supported?'Подготовить выгрузку выбранного листа с отдельным ключом':'Для выгрузки в ИИ откройте XLSX';
     show('safeExport',Boolean(state && ai && supported && visible));
     status(ai && state && supported && visible?'Выберите действия и нажмите «Показать предпросмотр».':'');
     show('safeSettings',Boolean(state && ai && supported && visible));
@@ -247,6 +249,23 @@
   const analyticalHeader=/^(?:сумма(?: долга| задолженности| оплаты)?|задолженность|остаток|дата(?: отч[её]та| оплаты| платежа| поставки| документа)?|дни просрочки|просрочка, дни|количество|ставка|ставка, %|срок оплаты|просрочен)$/iu;
   const identityHeader=/^(?:контрагент|организация|клиент|покупатель|поставщик|дебитор|кредитор|инн(?: ?контрагента)?|код (?:контрагента|клиента|договора)|номер договора|фио)$/iu;
 
+  function applyInternalRules() {
+    const proposed=new Map();
+    const pending=[];
+    for(const col of state.an.columns) {
+      const cfg=state.cols[col.c];
+      const method=cfg?.method;
+      const action=method==='clear'?'skip':
+        window.Anon.DICT_METHODS.has(method)?'alias':'';
+      if(!action) pending.push(col.name);
+      proposed.set(col.c,{action,header:analyticalHeader.test(col.name)||identityHeader.test(col.name)?'keep':'neutral'});
+    }
+    selectRules(col=>proposed.get(col.c).action,proposed);
+    $('aiRulesInfo').textContent=pending.length
+      ? 'Выберите действие для оставшихся столбцов или нажмите «Подобрать методы». Исходные значения передаются только по явному правилу для ИИ.'
+      : 'Перенесены исключения и методы замены идентификаторов. Проверьте результат.';
+    $('safePreview').click();
+  }
   function quickStart() {
     const sheet=book.getWorksheet(state.name);
     const table=state.mode==='table';
@@ -384,11 +403,25 @@
     }
   };
   window.addEventListener('redact-loading',()=>{
-    loading=true;areaMode=null;book=state=null;show('safeExport',false);reset();show('safeSettings',false);
+    loading=true;open=false;areaMode=null;book=state=null;show('modeSafe',false);show('safeExport',false);reset();show('safeSettings',false);
     for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
   });
   window.addEventListener('redact-sheet',()=>{loading=false;refresh();});
-  for(const id of ['destAI','destInternal']) $(id).onchange=refresh;
+  window.addEventListener('redact-config',()=>{
+    if(open && !loading && state && state===window.RedactUI.currentSheet()) refresh();
+  });
+  $('btnAIExport').onclick=()=>{
+    open=!open;
+    refresh();
+    if(open && areaMode) {
+      if(state.mode==='table' && ![...choices.get(state).values()].some(rule=>rule.action)) {
+        applyInternalRules();
+      } else {
+        $('safePreview').click();
+      }
+      $('safeSettings').scrollIntoView({block:'start'});
+    }
+  };
   function position(address) {
     const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(address);
     if (!m) throw new Error('Введите адрес в формате B2 или B2:D20');

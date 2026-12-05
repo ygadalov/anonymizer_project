@@ -420,15 +420,8 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 #safeFileInfo:empty, #safeStatus:empty { display: none; }
 #modeSafe .preview td { white-space: normal; overflow-wrap: anywhere; }
 
-#modeRedact:not(.ai-mode) #modeSafe,
-.ai-mode #step2 > :not(.h2):not(.row-controls:first-of-type),
-.ai-mode #step2 .toolbar, .ai-mode #step2 .chk.table-only,
-.ai-mode #step3, .ai-mode #step4,
-.ai-mode .settings-line > :not(#btnClear) { display:none; }
-#modeRedact > .row-controls { margin-bottom:var(--space-4); }
 #aiTable { margin-bottom:var(--space-4); }
 
-#modeRedact > .row-controls .seg input:checked + span { background:var(--ink); color:var(--surface); }
 
 #aiTable .ai-action { width: 264px; min-width: 264px; }
 #aiTable td:nth-child(3) { max-width: 26rem; overflow-wrap: anywhere; }
@@ -438,7 +431,6 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 #aiRulesInfo:empty { display: none; }
 #safeResult .pair { min-width: 8rem; }
 
-.row-controls.export-modes { align-items: center; flex-wrap: nowrap; }
 
 #modeSafe .safe-pagination {
   align-items: center;

@@ -1,7 +1,8 @@
 /* Encrypted recovery file for the values-only XLSX export. */
 const SafeKey = (() => {
   const encoder = new TextEncoder();
-  const profile = 'Redact/XLSX/2/PBKDF2-SHA256/600000/AES-256-GCM';
+  const legacyProfile = 'Redact/XLSX/2/PBKDF2-SHA256/600000/AES-256-GCM';
+  const profile = 'Redact/XLSX/3/PBKDF2-SHA256/600000/AES-256-GCM';
   const random = size => crypto.getRandomValues(new Uint8Array(size));
   function encode(bytes) {
     let binary = '';
@@ -21,33 +22,46 @@ const SafeKey = (() => {
     return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},raw,
       {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   }
-  const cipher = (iv, role) => ({name:'AES-GCM',iv,additionalData:encoder.encode(profile + '/' + role),tagLength:128});
+  function cipher(iv, role, envelope, digest) {
+    const context=envelope.profile===legacyProfile
+      ? legacyProfile+'/'+role
+      : JSON.stringify([envelope.profile,role,envelope.salt,envelope.wrapIv,envelope.dataIv,digest]);
+    return {name:'AES-GCM',iv,additionalData:encoder.encode(context),tagLength:128};
+  }
   async function digest(bytes) { return encode(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))); }
   async function seal(records, exported, password) {
     if ([...password].length < 15) throw new Error('Введите парольную фразу от 15 символов');
     const salt=random(16), wrapIv=random(12), dataIv=random(12), raw=random(32);
-    const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
-    const wrapping=await passwordKey(password,salt);
-    const wrapped=await crypto.subtle.encrypt(cipher(wrapIv,'wrap'),wrapping,raw);
-    raw.fill(0);
-    const payload=encoder.encode(JSON.stringify({digest:await digest(exported),records}));
-    const encrypted=await crypto.subtle.encrypt(cipher(dataIv,'data'),key,payload);
-    payload.fill(0);
-    return JSON.stringify({profile,salt:encode(salt),wrapIv:encode(wrapIv),dataIv:encode(dataIv),
-      wrapped:encode(new Uint8Array(wrapped)),data:encode(new Uint8Array(encrypted))});
+    const envelope={profile,salt:encode(salt),wrapIv:encode(wrapIv),dataIv:encode(dataIv)};
+    const fileDigest=await digest(exported);
+    let key, wrapped;
+    try {
+      key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
+      const wrapping=await passwordKey(password,salt);
+      wrapped=await crypto.subtle.encrypt(cipher(wrapIv,'wrap',envelope,fileDigest),wrapping,raw);
+    } finally { raw.fill(0); }
+    const payload=encoder.encode(JSON.stringify({digest:fileDigest,records}));
+    try {
+      const encrypted=await crypto.subtle.encrypt(cipher(dataIv,'data',envelope,fileDigest),key,payload);
+      return JSON.stringify({...envelope,wrapped:encode(new Uint8Array(wrapped)),data:encode(new Uint8Array(encrypted))});
+    } finally { payload.fill(0); }
   }
   async function open(json, exported, password) {
     const obj=JSON.parse(json);
-    if (obj.profile!==profile) throw new Error('Неизвестный формат ключа');
+    if (obj.profile!==profile && obj.profile!==legacyProfile) throw new Error('Неизвестный формат ключа');
     const salt=decode(obj.salt,16), wrapIv=decode(obj.wrapIv,12), dataIv=decode(obj.dataIv,12), wrapped=decode(obj.wrapped,48);
+    const fileDigest=await digest(exported);
     const wrapping=await passwordKey(password,salt);
-    const raw=await crypto.subtle.decrypt(cipher(wrapIv,'wrap'),wrapping,wrapped);
-    const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
-    new Uint8Array(raw).fill(0);
-    const plain=await crypto.subtle.decrypt(cipher(dataIv,'data'),key,decode(obj.data));
-    const payload=JSON.parse(new TextDecoder().decode(plain));
-    if (payload.digest!==await digest(exported)) throw new Error('Файл отличается от исходной выгрузки');
-    return payload.records;
+    const raw=await crypto.subtle.decrypt(cipher(wrapIv,'wrap',obj,fileDigest),wrapping,wrapped);
+    let key;
+    try { key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']); }
+    finally { new Uint8Array(raw).fill(0); }
+    const plain=await crypto.subtle.decrypt(cipher(dataIv,'data',obj,fileDigest),key,decode(obj.data));
+    try {
+      const payload=JSON.parse(new TextDecoder().decode(plain));
+      if (payload.digest!==fileDigest) throw new Error('Файл отличается от исходной выгрузки');
+      return payload.records;
+    } finally { new Uint8Array(plain).fill(0); }
   }
   async function pseudonyms(secret=random(32)) {
     const master=await crypto.subtle.importKey('raw',secret,'HKDF',false,['deriveKey']);

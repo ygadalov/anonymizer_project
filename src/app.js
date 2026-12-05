@@ -206,7 +206,7 @@
     sel.innerHTML = S.sheets.map((st, i) => {
       const n = activeCount(st);
       const hidden = S.wb && S.wb.worksheets[i].state && S.wb.worksheets[i].state !== 'visible' ? ' (скрытый)' : '';
-      const status = $('destAI').checked ? '' : st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
+      const status = st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
       return `<option value="${i}">${esc(st.name)}${hidden}${status ? ' · '+status : ''}</option>`;
     }).join('');
     sel.value = String(S.sheetIndex);
@@ -564,7 +564,11 @@
 
   // ---------- Предпросмотр ----------
   let previewTimer;
-  function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(runPreview, 250); }
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(runPreview, 250);
+    window.dispatchEvent(new Event('redact-config'));
+  }
   $('btnPreview').addEventListener('click', runPreview);
 
   function runPreview() {
