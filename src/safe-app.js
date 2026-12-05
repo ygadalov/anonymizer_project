@@ -11,12 +11,53 @@
     if(!areaSettings.has(state)) areaSettings.set(state,{});
     areaSettings.get(state)[areaMode]=Object.fromEntries(areaFields.map(id=>[id,$(id).value]));
   }
-  let previewRows=[], offset=0;
+  let previewRows=[], tableRows=[], previewColumns=[], offset=0;
+  function arrangePreview(lines) {
+    previewRows=lines;
+    const table=state.mode==='table';
+    const head=$('aiPreviewHead');
+    head.replaceChildren();
+    if(table) {
+      const byRow=new Map(), used=new Set();
+      for(const entry of lines) {
+        const {row,col}=position(entry[0]);
+        if(!byRow.has(row)) byRow.set(row,new Map());
+        byRow.get(row).set(col,entry); used.add(col);
+      }
+      tableRows=[...byRow]; previewColumns=state.an.columns.filter(c=>used.has(c.c));
+    }
+    const names=table?['Строка',...previewColumns.map(c=>c.letter+' · '+c.name)]:['Ячейка','Было','Стало','В выгрузке'];
+    for(const name of names) {const th=document.createElement('th');th.textContent=name;head.append(th);}
+    $('aiPreviewTitle').textContent=(table?'Предпросмотр таблицы':'Предпросмотр свободного листа')+' · '+state.name;
+  }
+  function tablePreviewRow(number,entries) {
+    const row=document.createElement('tr');
+    row.insertCell().textContent=number;
+    for(const col of previewColumns) {
+      const td=row.insertCell(), entry=entries.get(col.c);
+      if(!entry) continue;
+      const [src,before,after,dest]=entry;
+      td.title=dest?src+' → '+dest:src;
+      if(dest && before!==after) {
+        const pair=document.createElement('div');pair.className='pair';
+        const old=document.createElement('span'), next=document.createElement('span');
+        old.className='rv rv-detected'; next.className='rv rv-token';
+        old.textContent=before;next.textContent='→ '+after;
+        pair.append(old,next);td.append(pair);
+      } else {
+        td.textContent=after;
+        if(!dest) td.classList.add('muted');
+      }
+    }
+    return row;
+  }
   const pageSize=100;
   const show=(id,visible)=>$(id).classList.toggle('hidden',!visible);
   function renderRows() {
     const body=document.createDocumentFragment();
-    for(const [src,before,after,dest] of previewRows.slice(offset,offset+pageSize)) {
+    const table=state.mode==='table', count=table?tableRows.length:previewRows.length;
+    if(table) for(const [number,entries] of tableRows.slice(offset,offset+pageSize)) body.append(tablePreviewRow(number,entries));
+    else for(const [src,before,after,dest] of previewRows.slice(offset,offset+pageSize)) {
       const row=document.createElement('tr');
       for(const [index,value] of [src,before,after,dest].entries()) {
         const td=row.insertCell(), span=document.createElement('span');
@@ -28,8 +69,8 @@
       body.append(row);
     }
     $('safeRows').replaceChildren(body);
-    $('safeCount').textContent=previewRows.length ? (offset+1)+'–'+Math.min(offset+pageSize,previewRows.length)+' из '+previewRows.length : 'Диапазон пуст';
-    show('safePrev',offset>0); show('safeNext',offset+pageSize<previewRows.length);
+    $('safeCount').textContent=count ? (table?'Строки ':'Ячейки ')+(offset+1)+'–'+Math.min(offset+pageSize,count)+' из '+count : 'Диапазон пуст';
+    show('safePrev',offset>0); show('safeNext',offset+pageSize<count);
   }
   $('safePrev').onclick=()=>{offset-=pageSize;renderRows();};
   $('safeNext').onclick=()=>{offset+=pageSize;renderRows();};
@@ -41,7 +82,7 @@
   function reset() {
     revision++;
     plan = exported = null;
-    previewRows=[]; offset=0; $('safeRows').replaceChildren();
+    previewRows=[]; tableRows=[]; previewColumns=[]; offset=0; $('safeRows').replaceChildren();
     show('safeResult',false); show('safeExport',false);
     for (const id of ['safeBuild','safeSave','safeSaveKey']) $(id).disabled = true;
     status('');
@@ -61,7 +102,7 @@
     return file.arrayBuffer();
   }
   function refresh() {
-    saveArea(); areaMode=null; reset();
+    saveArea(); areaMode=null; reset(); $('aiRulesInfo').textContent='';
     const ai=$('destAI').checked;
     $('modeRedact').classList.toggle('ai-mode',ai);
     state=loading?null:window.RedactUI.currentSheet();
@@ -104,9 +145,107 @@
       if(saved && saved.method===cfg?.method) select.value=saved.action;
       else rules.delete(column.c);
       select.onchange=()=>{rules.set(column.c,{method:cfg?.method,action:select.value});reset();};
-      row.insertCell().append(select);
+      select.dataset.column=column.c; row.insertCell().append(select);
     }
   }
+  function selectRules(getAction) {
+    const rules=choices.get(state), columns=new Map(state.an.columns.map(col=>[col.c,col]));
+    for(const select of $('aiColumns').querySelectorAll('select')) {
+      const c=Number(select.dataset.column), action=getAction(columns.get(c));
+      select.value=action;
+      rules.set(c,{method:state.cols[c]?.method,action});
+    }
+    reset();
+  }
+  function preset(name) {
+    if(state.mode==='table') {
+      selectRules(col=>{
+        if(name==='reset') return '';
+        if(name==='all') return 'alias';
+        return window.Anon.suggest(col).method==='keep'?'':'alias';
+      });
+    } else {
+      $('safeText').value=name==='reset'?'':'alias';
+      $('safeValues').value=name==='all'?'skip':'';
+      reset();
+    }
+    const messages={
+      reset:'Выбор методов сброшен.',
+      all:state.mode==='table'?'Всем столбцам назначены псевдонимы. Проверьте предпросмотр.':'Текст заменяется псевдонимами. Числа, даты и логические значения исключены.',
+      suggest:state.mode==='table'?'Методы подобраны по заголовкам. Для остальных столбцов выберите действие.':'Для текста выбран псевдоним. Укажите действие для чисел, дат и логических значений.'
+    };
+    $('aiRulesInfo').textContent=messages[name];
+  }
+  $('aiSuggest').onclick=()=>preset('suggest');
+  $('aiAll').onclick=()=>preset('all');
+  $('aiReset').onclick=()=>preset('reset');
+
+  // A profile describes one sheet layout. Do not write headers, samples or control words.
+  async function layoutSignature(columns) {
+    const description=JSON.stringify(columns.map(c=>[c.c,c.name]));
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(description));
+    return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  $('aiSaveProfile').onclick=async()=>{
+    const current=state;
+    try {
+      const table=state.mode==='table';
+      const profile={format:'redact-ai-settings',version:1,mode:state.mode,
+        range:$('safeRange').value,exclude:$('safeExclude').value};
+      if(table) {
+        profile.header=state.an.headerRow;
+        profile.actions=[...$('aiColumns').querySelectorAll('select')].map(el=>[Number(el.dataset.column),el.value]);
+        profile.layout=await layoutSignature(state.an.columns);
+      } else {
+        profile.text=$('safeText').value; profile.values=$('safeValues').value;
+      }
+      if(state!==current) return;
+      download(new Blob([JSON.stringify(profile,null,2)],{type:'application/json'}),'Redact_AI_settings.json');
+      $('aiRulesInfo').textContent='Настройки текущего листа сохранены. Контрольные слова и пароль в файл не входят.';
+    } catch { $('aiRulesInfo').textContent='Не удалось сохранить настройки.'; }
+  };
+  $('aiLoadProfile').onchange=async e=>{
+    const file=e.target.files[0], current=state, currentRevision=revision;
+    e.target.value='';
+    if(!file) return;
+    try {
+      if(file.size>2*1024*1024) throw Error();
+      const p=JSON.parse(await file.text());
+      if(p?.format!=='redact-ai-settings'||p.version!==1||!['table','free'].includes(p.mode)||
+        typeof p.range!=='string'||typeof p.exclude!=='string') throw Error();
+      const bounds=p.range.trim().toUpperCase().split(':');
+      if(bounds.length>2) throw Error();
+      const from=position(bounds[0]), to=position(bounds.at(-1));
+      if(from.row>to.row||from.col>to.col) throw Error();
+      RedactLimits.checkGrid(to.row-from.row+1,to.col-from.col+1);
+      for(const token of p.exclude.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean)) position(token);
+      let actions;
+      if(p.mode==='table') {
+        if(!Number.isInteger(p.header)||p.header<1||p.header>current.grid.maxRow||!Array.isArray(p.actions)) throw Error();
+        const columns=window.Anon.analyze(current.grid,p.header).columns;
+        if(await layoutSignature(columns)!==p.layout) throw new Error('Заголовки или порядок столбцов отличаются от сохранённых.');
+        actions=new Map();
+        const valid=new Set(columns.map(c=>c.c));
+        for(const [c,action] of p.actions) {
+          if(!valid.has(c)||actions.has(c)||!['','skip','keep','alias'].includes(action)) throw Error();
+          actions.set(c,action);
+        }
+      } else if(!['','skip','alias'].includes(p.text)||!['','skip','keep'].includes(p.values)) throw Error();
+      if(state!==current || revision!==currentRevision) return;
+      if(state.mode!==p.mode) document.querySelector('input[name=sheetMode][value='+p.mode+']').click();
+      if(p.mode==='table') {
+        if(state.an.headerRow!==p.header) {
+          $('headerRow').value=p.header;
+          $('headerRow').dispatchEvent(new Event('change'));
+        }
+        selectRules(c=>actions.get(c.c)||'');
+      } else { $('safeText').value=p.text; $('safeValues').value=p.values; }
+      $('safeRange').value=p.range; $('safeExclude').value=p.exclude; reset();
+      $('aiRulesInfo').textContent='Настройки применены к текущему листу. Проверьте предпросмотр.';
+    } catch(err) {
+      $('aiRulesInfo').textContent=err.message.startsWith('Заголовки')?err.message:'Не удалось применить файл настроек для ИИ. Проверьте формат и диапазон.';
+    }
+  };
   window.addEventListener('redact-loading',()=>{
     loading=true;areaMode=null;book=state=null;reset();show('safeSettings',false);
     for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
@@ -171,7 +310,7 @@
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,String(value),String(out),dst]);
       }
-      previewRows=lines; offset=0; renderRows(); show('safeResult',true);
+      arrangePreview(lines); offset=0; renderRows(); show('safeResult',true);
       if(blocked || !cells.length) throw new Error('Проверьте отмеченные адреса и выбранные действия.');
       plan={cells,records:{sheet:sheet.name,outputSheet:'Лист 1',original},secrets:[...secretSet],replaced};
       show('safeExport',true); $('safeBuild').disabled=false;

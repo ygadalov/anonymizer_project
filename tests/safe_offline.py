@@ -33,10 +33,28 @@ with sync_playwright() as pw:
     assert "скрытый" in page.locator("#sheet").inner_text()
     page.locator("#headerRow").fill("2")
     page.locator("#headerRow").dispatch_event("change")
+    page.locator("#aiAll").click()
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="alias"
+    page.locator("#aiReset").click()
+    assert page.get_by_label("Действие для Контрагент",exact=True).input_value()==""
+    page.locator("#aiSuggest").click()
+    assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()==""
+    assert page.locator("#aiColumns select").first.bounding_box()["width"]>=320
     page.get_by_label("Действие для Контрагент",exact=True).select_option("alias")
     page.get_by_label("Действие для Сумма",exact=True).select_option("skip")
+    with page.expect_download() as profile_download:
+        page.locator("#aiSaveProfile").click()
+    profile=profile_download.value.path().read_bytes()
+    assert "Контрагент" not in profile.decode() and "000123" not in profile.decode()
+    page.locator("#aiReset").click()
+    page.locator("#aiLoadProfile").set_input_files(dict(name="rules.json",mimeType="application/json",buffer=profile))
+    page.wait_for_function("document.querySelector('#aiRulesInfo').textContent.includes('применены')")
+    assert page.get_by_label("Действие для Сумма",exact=True).input_value()=="skip"
     page.locator("#safePreview").click()
     page.locator("#safeExport").wait_for(state="visible")
+    assert "Контрагент" in page.locator("#aiPreviewHead").inner_text()
+    assert "Сумма" in page.locator("#aiPreviewHead").inner_text()
     assert "Исключено" in page.locator("#safeRows").inner_text()
     assert "000123" in page.locator("#safeRows").inner_text()
     def saved(button):
@@ -68,6 +86,7 @@ with sync_playwright() as pw:
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
     page.wait_for_function("document.querySelector('#safeRows').textContent.includes('C5')")
+    assert page.locator("#aiPreviewHead th").all_text_contents()==["Ячейка","Было","Стало","В выгрузке"]
     assert page.locator("#safeBuild").is_disabled()
     page.locator("#safeExclude").fill("C5")
     page.locator("#safePreview").click()
