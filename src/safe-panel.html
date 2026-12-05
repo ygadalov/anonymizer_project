@@ -1,23 +1,13 @@
-<div id="modeSafe" role="tabpanel" aria-labelledby="tabSafe">
-  <section class="card">
-    <h2 class="h2 step"><span class="num">1</span>Файл с данными</h2>
-    <label class="drop" id="safeDrop">
-      <input type="file" id="safeFile" accept=".xlsx" hidden>
-      <svg class="i drop-icon" aria-hidden="true"><use href="#i-upload"></use></svg>
-      <span class="body-strong">Перетащите файл сюда или нажмите, чтобы выбрать</span>
-      <span class="small muted">Книга Excel (.xlsx)</span>
-    </label>
-    <p id="safeFileInfo" role="status" class="small"></p>
-    <div id="safeInventory" class="small muted"></div>
-  </section>
+<div id="modeSafe">
   <section class="card hidden" id="safeSettings">
-    <h2 class="h2 step"><span class="num">2</span>Диапазон и методы</h2>
+    <h2 class="h2 step"><svg class="i i20"><use href="#i-shield-check"></use></svg>Правила выгрузки для ИИ</h2>
     <div class="row-controls">
-      <label class="field"><span class="caption">Лист</span><select id="safeSheet"></select></label>
+      
       <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
       <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
     </div>
-    <div class="row-controls">
+    <div class="table-scroll" id="aiTable"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th>Для ИИ</th></tr></thead><tbody id="aiColumns"></tbody></table></div>
+    <div class="row-controls" id="aiFree">
       <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
       <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
     </div>
@@ -32,7 +22,7 @@
   <p id="safeStatus" class="small" role="status"></p>
   <section class="card hidden" id="safeExport">
     <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
-    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button></div>
+    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить XLSX для ИИ</button></div>
     <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
   </section>
 </div>

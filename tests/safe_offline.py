@@ -13,11 +13,12 @@ with sync_playwright() as pw:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto((root / "Redact_v6.4.html").as_uri())
     assert page.locator("#safeSettings").is_hidden()
-    page.locator("#safeFile").set_input_files(dict(name="broken.xlsx", mimeType="application/octet-stream", buffer=b"broken"))
-    page.wait_for_function("document.querySelector('#safeFileInfo').textContent.includes('Не удалось открыть')")
+    page.locator("#file").set_input_files(dict(name="broken.xlsx", mimeType="application/octet-stream", buffer=b"broken"))
+    page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('Не удалось прочитать')")
     assert page.locator("#safeSettings").is_hidden()
     book = page.evaluate("""async () => {
       const w=new ExcelJS.Workbook(), s=w.addWorksheet('Private');
+      s.getCell('B2').value='Контрагент';s.getCell('C2').value='Сумма';
       s.getCell('B3').value='000123'; s.getCell('C3').value=false;
       s.getCell('B4').value='000123'; s.getCell('C4').value=123;
       s.getCell('B5').value=new Date('2024-01-01T00:00:00Z');
@@ -26,10 +27,43 @@ with sync_playwright() as pw:
       w.addWorksheet('Invisible',{state:'veryHidden'}).getCell('A1').value='Secret';
       return Array.from(await w.xlsx.writeBuffer());
     }""")
-    page.locator("#safeFile").set_input_files(dict(name="source.xlsx", mimeType="application/octet-stream", buffer=bytes(book)))
-    page.wait_for_function("document.querySelector('#safeSheet').options.length===1")
-    assert "глубоко скрыт" in page.locator("#safeInventory").inner_text()
-    assert page.locator("#safeRange").input_value()=="B3:C5"
+    page.locator("#file").set_input_files(dict(name="source.xlsx", mimeType="application/octet-stream", buffer=bytes(book)))
+    page.locator("#aiColumns select").first.wait_for()
+    assert page.get_by_role("tab",name="Таблица Excel").count()==1
+    assert "скрытый" in page.locator("#sheet").inner_text()
+    page.locator("#headerRow").fill("2")
+    page.locator("#headerRow").dispatch_event("change")
+    page.get_by_label("Действие для Контрагент",exact=True).select_option("alias")
+    page.get_by_label("Действие для Сумма",exact=True).select_option("skip")
+    page.locator("#safePreview").click()
+    page.locator("#safeExport").wait_for(state="visible")
+    assert "Исключено" in page.locator("#safeRows").inner_text()
+    assert "000123" in page.locator("#safeRows").inner_text()
+    def saved(button):
+        with page.expect_download() as info:
+            page.locator(button).click(timeout=5000)
+        return info.value.path().read_bytes()
+    if os.getenv("REDACT_SCREENSHOT"):
+        page.screenshot(path=os.environ["REDACT_SCREENSHOT"], full_page=True)
+    page.locator("#safePassword").fill("long local test phrase")
+    page.locator("#safeBuild").click()
+    table_file=saved("#safeSave")
+    table_key=saved("#safeSaveKey")
+    table_check=page.evaluate("""async ([raw,key])=>{
+      const bytes=Uint8Array.from(raw);
+      const records=await SafeKey.open(key,bytes,'long local test phrase');
+      const w=new ExcelJS.Workbook(); await w.xlsx.load(bytes);
+      const sheet=w.worksheets[0];
+      return [records.original.map(c=>c.address),sheet.getCell('A2').value,sheet.getCell('B2').value];
+    }""",[list(table_file),table_key.decode()])
+    assert table_check[0]==['B2','B3','B4','B5'] and table_check[1].startswith('ID-') and table_check[2] is None
+    page.locator("label:has(#destInternal)").click()
+    assert page.locator("#colsTable").is_visible()
+    assert page.locator("#safeExport").is_hidden()
+    page.locator("label:has(#destAI)").click()
+    assert page.get_by_label("Действие для Контрагент",exact=True).input_value()=="alias"
+    page.locator('label:has(input[name=sheetMode][value=free])').click()
+    assert page.locator("#aiFree").is_visible()
     page.locator("#safeRange").fill("B3:C5")
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
@@ -44,15 +78,9 @@ with sync_playwright() as pw:
     page.locator("#safeValues").select_option("keep")
     page.locator("#safePreview").click()
     page.locator("#safeExport").wait_for(state="visible")
-    if os.getenv("REDACT_SCREENSHOT"):
-        page.screenshot(path=os.environ["REDACT_SCREENSHOT"], full_page=True)
     page.locator("#safePassword").fill("long local test phrase")
     page.locator("#safeBuild").click()
     page.locator("#safeSave").wait_for()
-    def saved(button):
-        with page.expect_download() as info:
-            page.locator(button).click(timeout=5000)
-        return info.value.path().read_bytes()
     exported=saved("#safeSave")
     key=saved("#safeSaveKey")
     from zipfile import ZipFile

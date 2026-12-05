@@ -59,7 +59,14 @@
   drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadFile(f); });
   $('file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) loadFile(f); ev.target.value = ''; });
 
+  let reading=false;
   async function loadFile(file) {
+    if(reading) { toast('Дождитесь окончания чтения файла'); return; }
+    reading=true;
+    clearTimeout(toastTimer); $('toast').classList.add('hidden');
+    clearTimeout(previewTimer);
+    for(const id of ['step2','step3','step4']) $(id).inert=true;
+    window.dispatchEvent(new Event('redact-loading'));
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     $('fileInfo').textContent = 'Читаем файл…';
     try {
@@ -111,16 +118,17 @@
       showSheet(S.sheetIndex);
       if (S.pending) { applySettings(S.pending.p, S.pending.name); }
     } catch (e) {
-      console.error(e);
-      $('fileInfo').textContent = '';
+      clearRedact();
+      $('fileInfo').textContent = 'Не удалось прочитать файл: '+e.message;
       toast('Не удалось прочитать файл: ' + e.message, 7000);
-    }
+    } finally { reading=false; for(const id of ['step2','step3','step4']) $(id).inert=false; }
   }
 
   // ---------- Очистить: начать работу с другим файлом без перезагрузки страницы ----------
   // Убираются файл, настройки столбцов, предпросмотр и пароль ключа; общие параметры шага 3 остаются,
   // чтобы несколько выгрузок можно было обезличить одним ключом
   function clearRedact() {
+    window.dispatchEvent(new Event("redact-loading"));
     Object.assign(S, {
       pending: null, loadNotes: [], kind: null, fileName: '', buffer: null, wb: null,
       sheets: [], sheetIndex: 0, grid: null, csv: null, an: null, cols: {}, result: null,
@@ -198,8 +206,8 @@
     sel.innerHTML = S.sheets.map((st, i) => {
       const n = activeCount(st);
       const hidden = S.wb && S.wb.worksheets[i].state && S.wb.worksheets[i].state !== 'visible' ? ' (скрытый)' : '';
-      const status = st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
-      return `<option value="${i}">${esc(st.name)}${hidden} · ${status}</option>`;
+      const status = $('destAI').checked ? '' : st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
+      return `<option value="${i}">${esc(st.name)}${hidden}${status ? ' · '+status : ''}</option>`;
     }).join('');
     sel.value = String(S.sheetIndex);
     sel.disabled = S.sheets.length < 2;
@@ -224,6 +232,7 @@
     renderSheetOptions();
     renderColumns();
     schedulePreview();
+    window.dispatchEvent(new Event('redact-sheet'));
   }
 
   $('sheet').addEventListener('change', () => showSheet(+$('sheet').value));
@@ -852,6 +861,6 @@
   }
 
   // общие помощники для режима восстановления (restore.js)
-  window.RedactUI = { $, icon, esc, fmt, toast, download, store, KEY_SHEET };
+  window.RedactUI = { $, icon, esc, fmt, toast, download, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName };
 })();
 

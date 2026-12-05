@@ -696,6 +696,16 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 #modeSafe .row-controls { margin-bottom: var(--space-3); }
 #safeFileInfo:empty, #safeStatus:empty { display: none; }
 #modeSafe .preview td { white-space: normal; overflow-wrap: anywhere; }
+
+#modeRedact:not(.ai-mode) #modeSafe,
+.ai-mode #step2 > :not(.h2):not(.row-controls:first-of-type),
+.ai-mode #step2 .toolbar, .ai-mode #step2 .chk.table-only,
+.ai-mode #step3, .ai-mode #step4,
+.ai-mode .settings-line > :not(#btnClear) { display:none; }
+#modeRedact > .row-controls { margin-bottom:var(--space-4); }
+#aiTable { margin-bottom:var(--space-4); }
+
+#modeRedact > .row-controls .seg input:checked + span { background:var(--ink); color:var(--surface); }
 </style>
 <script>
   // тема до отрисовки, чтобы не мигало: сохранённый выбор или системная
@@ -762,54 +772,18 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
   </div>
 
   <div class="tabs" role="tablist" aria-label="Режим">
-    <button class="tab" role="tab" id="tabSafe" aria-selected="true" aria-controls="modeSafe"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>XLSX для ИИ</button>
-    <button class="tab" role="tab" id="tabRedact" aria-selected="false" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Внутренний режим Excel</button>
+    <button class="tab" role="tab" id="tabRedact" aria-selected="true" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Таблица Excel</button>
     <button class="tab" role="tab" id="tabDoc" aria-selected="false" aria-controls="modeDoc" title="Обезличивание документов .docx"><svg class="i i20" aria-hidden="true"><use href="#i-file-text"></use></svg>Документ Word</button>
     <button class="tab" role="tab" id="tabRestore" aria-selected="false" aria-controls="modeRestore"><svg class="i i20" aria-hidden="true"><use href="#i-undo-2"></use></svg>Восстановить по ключу</button>
   </div>
 
   <button class="btn secondary hidden" type="button" id="cancelRead">Отменить проверку/чтение файла</button>
 
-  <div id="modeSafe" role="tabpanel" aria-labelledby="tabSafe">
-  <section class="card">
-    <h2 class="h2 step"><span class="num">1</span>Файл с данными</h2>
-    <label class="drop" id="safeDrop">
-      <input type="file" id="safeFile" accept=".xlsx" hidden>
-      <svg class="i drop-icon" aria-hidden="true"><use href="#i-upload"></use></svg>
-      <span class="body-strong">Перетащите файл сюда или нажмите, чтобы выбрать</span>
-      <span class="small muted">Книга Excel (.xlsx)</span>
-    </label>
-    <p id="safeFileInfo" role="status" class="small"></p>
-    <div id="safeInventory" class="small muted"></div>
-  </section>
-  <section class="card hidden" id="safeSettings">
-    <h2 class="h2 step"><span class="num">2</span>Диапазон и методы</h2>
-    <div class="row-controls">
-      <label class="field"><span class="caption">Лист</span><select id="safeSheet"></select></label>
-      <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
-      <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
-    </div>
-    <div class="row-controls">
-      <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
-      <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
-    </div>
-    <details><summary>Контрольные слова и значения</summary><label class="field"><span class="caption">По одному значению на строку. Совпадение блокирует скачивание.</span><textarea id="safeSecrets"></textarea></label></details>
-    <div class="row-controls toolbar"><button type="button" class="btn secondary" id="safePreview"><svg class="i i20"><use href="#i-eye"></use></svg>Показать предпросмотр</button></div>
-  </section>
-  <section class="card hidden" id="safeResult">
-    <h2 class="h2 step"><span class="num">3</span>Предпросмотр</h2>
-    <div class="table-scroll"><table class="data preview"><thead><tr><th>Ячейка</th><th>Было</th><th>Стало</th><th>В выгрузке</th></tr></thead><tbody id="safeRows"></tbody></table></div>
-    <div class="row-controls"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
-  </section>
-  <p id="safeStatus" class="small" role="status"></p>
-  <section class="card hidden" id="safeExport">
-    <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
-    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button></div>
-    <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
-  </section>
-</div>
-
-  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="hidden"><p>Внутренний режим сохраняет формулы и оформление. Для передачи XLSX внешнему сервису выберите «XLSX для ИИ».</p>
+  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="ai-mode">
+    <div class="row-controls"><span class="seg" role="radiogroup" aria-label="Назначение файла">
+      <label><input id="destAI" type="radio" name="destination" checked><span>Для ИИ</span></label>
+      <label><input id="destInternal" type="radio" name="destination"><span>Внутренний режим</span></label>
+    </span><span id="destinationHint" class="small muted">Выгрузка выбранного листа XLSX с отдельным ключом.</span></div>
 
   <!-- Шаг 1 -->
   <section class="card" id="step1">
@@ -889,6 +863,35 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
     </div>
   </section>
 
+  <div id="modeSafe">
+  <section class="card hidden" id="safeSettings">
+    <h2 class="h2 step"><svg class="i i20"><use href="#i-shield-check"></use></svg>Правила выгрузки для ИИ</h2>
+    <div class="row-controls">
+      
+      <label class="field"><span class="caption">Диапазон</span><input type="text" id="safeRange" placeholder="B2:D20"></label>
+      <label class="field"><span class="caption">Исключить ячейки</span><input type="text" id="safeExclude" placeholder="B5, C6"></label>
+    </div>
+    <div class="table-scroll" id="aiTable"><table class="data cols"><thead><tr><th>Столбец</th><th>Тип</th><th>Примеры</th><th>Для ИИ</th></tr></thead><tbody id="aiColumns"></tbody></table></div>
+    <div class="row-controls" id="aiFree">
+      <label class="field"><span class="caption">Текст</span><select id="safeText"><option value="alias">Заменить псевдонимом</option><option value="skip">Исключить</option></select></label>
+      <label class="field"><span class="caption">Числа, даты и логические значения</span><select id="safeValues"><option value="">Выберите действие</option><option value="keep">Оставить исходные значения</option><option value="skip">Исключить</option></select></label>
+    </div>
+    <details><summary>Контрольные слова и значения</summary><label class="field"><span class="caption">По одному значению на строку. Совпадение блокирует скачивание.</span><textarea id="safeSecrets"></textarea></label></details>
+    <div class="row-controls toolbar"><button type="button" class="btn secondary" id="safePreview"><svg class="i i20"><use href="#i-eye"></use></svg>Показать предпросмотр</button></div>
+  </section>
+  <section class="card hidden" id="safeResult">
+    <h2 class="h2 step"><span class="num">3</span>Предпросмотр</h2>
+    <div class="table-scroll"><table class="data preview"><thead><tr><th>Ячейка</th><th>Было</th><th>Стало</th><th>В выгрузке</th></tr></thead><tbody id="safeRows"></tbody></table></div>
+    <div class="row-controls"><button class="btn ghost" id="safePrev">Назад</button><span class="small muted" id="safeCount"></span><button class="btn ghost" id="safeNext">Далее</button></div>
+  </section>
+  <p id="safeStatus" class="small" role="status"></p>
+  <section class="card hidden" id="safeExport">
+    <h2 class="h2 step"><span class="num">4</span>Файл для ИИ и ключ</h2>
+    <div class="keybox-row"><label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label><button class="btn primary" id="safeBuild" disabled>Проверить XLSX для ИИ</button></div>
+    <div class="row-controls"><button class="btn secondary" id="safeSave" disabled><svg class="i i20"><use href="#i-download"></use></svg>Скачать XLSX для ИИ</button><button class="btn secondary" id="safeSaveKey" disabled><svg class="i i20"><use href="#i-key-round"></use></svg>Скачать зашифрованный ключ</button></div>
+  </section>
+</div>
+
   <!-- Шаг 3 -->
   <section class="card hidden" id="step3">
     <h2 class="h2 step"><span class="num">3</span>Общие параметры</h2>
@@ -923,7 +926,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <span class="spacer"></span>
       <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа (прежний режим)</button>
-      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
     </div>
     <div id="previewStats" class="small muted"></div>
     <div id="legend" class="legend small muted hidden">
@@ -1024,7 +1027,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
       <div class="row-controls toolbar">
         <span class="small muted" id="dStats"></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
       </div>
       <div class="legend small muted">
         <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
@@ -4273,7 +4276,14 @@ window.ANON_VERSION = '6.4';
   drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadFile(f); });
   $('file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) loadFile(f); ev.target.value = ''; });
 
+  let reading=false;
   async function loadFile(file) {
+    if(reading) { toast('Дождитесь окончания чтения файла'); return; }
+    reading=true;
+    clearTimeout(toastTimer); $('toast').classList.add('hidden');
+    clearTimeout(previewTimer);
+    for(const id of ['step2','step3','step4']) $(id).inert=true;
+    window.dispatchEvent(new Event('redact-loading'));
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     $('fileInfo').textContent = 'Читаем файл…';
     try {
@@ -4325,16 +4335,17 @@ window.ANON_VERSION = '6.4';
       showSheet(S.sheetIndex);
       if (S.pending) { applySettings(S.pending.p, S.pending.name); }
     } catch (e) {
-      console.error(e);
-      $('fileInfo').textContent = '';
+      clearRedact();
+      $('fileInfo').textContent = 'Не удалось прочитать файл: '+e.message;
       toast('Не удалось прочитать файл: ' + e.message, 7000);
-    }
+    } finally { reading=false; for(const id of ['step2','step3','step4']) $(id).inert=false; }
   }
 
   // ---------- Очистить: начать работу с другим файлом без перезагрузки страницы ----------
   // Убираются файл, настройки столбцов, предпросмотр и пароль ключа; общие параметры шага 3 остаются,
   // чтобы несколько выгрузок можно было обезличить одним ключом
   function clearRedact() {
+    window.dispatchEvent(new Event("redact-loading"));
     Object.assign(S, {
       pending: null, loadNotes: [], kind: null, fileName: '', buffer: null, wb: null,
       sheets: [], sheetIndex: 0, grid: null, csv: null, an: null, cols: {}, result: null,
@@ -4412,8 +4423,8 @@ window.ANON_VERSION = '6.4';
     sel.innerHTML = S.sheets.map((st, i) => {
       const n = activeCount(st);
       const hidden = S.wb && S.wb.worksheets[i].state && S.wb.worksheets[i].state !== 'visible' ? ' (скрытый)' : '';
-      const status = st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
-      return `<option value="${i}">${esc(st.name)}${hidden} · ${status}</option>`;
+      const status = $('destAI').checked ? '' : st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
+      return `<option value="${i}">${esc(st.name)}${hidden}${status ? ' · '+status : ''}</option>`;
     }).join('');
     sel.value = String(S.sheetIndex);
     sel.disabled = S.sheets.length < 2;
@@ -4438,6 +4449,7 @@ window.ANON_VERSION = '6.4';
     renderSheetOptions();
     renderColumns();
     schedulePreview();
+    window.dispatchEvent(new Event('redact-sheet'));
   }
 
   $('sheet').addEventListener('change', () => showSheet(+$('sheet').value));
@@ -5066,7 +5078,7 @@ window.ANON_VERSION = '6.4';
   }
 
   // общие помощники для режима восстановления (restore.js)
-  window.RedactUI = { $, icon, esc, fmt, toast, download, store, KEY_SHEET };
+  window.RedactUI = { $, icon, esc, fmt, toast, download, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName };
 })();
 
 </script>
@@ -5092,7 +5104,7 @@ window.ANON_VERSION = '6.4';
 
   // ---------- Переключение режимов ----------
   // вкладки по порядку: Таблица Excel · Документ Word · Восстановить по ключу
-  const MODES = [['safe', 'tabSafe', 'modeSafe'], ['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
+  const MODES = [['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
   function setMode(mode) {
     for (const [m, tab, panel] of MODES) {
       $(panel).classList.toggle('hidden', m !== mode);
@@ -5689,7 +5701,15 @@ const SafeXlsx = (() => {
 (() => {
   const { $, download } = window.RedactUI;
   const status = text => { $('safeStatus').textContent = text; };
-  let revision = 0, loadId = 0, book, plan, exported;
+  let revision = 0, book, state, plan, exported;
+  const choices=new WeakMap(), areaSettings=new WeakMap();
+  const areaFields=['safeRange','safeExclude','safeText','safeValues','safeSecrets'];
+  let loading=false, areaMode;
+  function saveArea() {
+    if(!state || !areaMode) return;
+    if(!areaSettings.has(state)) areaSettings.set(state,{});
+    areaSettings.get(state)[areaMode]=Object.fromEntries(areaFields.map(id=>[id,$(id).value]));
+  }
   let previewRows=[], offset=0;
   const pageSize=100;
   const show=(id,visible)=>$(id).classList.toggle('hidden',!visible);
@@ -5713,9 +5733,9 @@ const SafeXlsx = (() => {
   $('safePrev').onclick=()=>{offset-=pageSize;renderRows();};
   $('safeNext').onclick=()=>{offset+=pageSize;renderRows();};
   function suggestRange() {
-    const sheet=book?.getWorksheet(Number($('safeSheet').value));
+    const sheet=book?.getWorksheet(state?.name);
     const d=sheet?.dimensions;
-    $('safeRange').value=d?.bottom ? address(d.top,d.left)+':'+address(d.bottom,d.right) : '';
+    $('safeRange').value=d?.bottom ? address(state.mode==='table'?state.an.headerRow:d.top,d.left)+':'+address(d.bottom,d.right) : '';
   }
   function reset() {
     revision++;
@@ -5725,9 +5745,9 @@ const SafeXlsx = (() => {
     for (const id of ['safeBuild','safeSave','safeSaveKey']) $(id).disabled = true;
     status('');
   }
-  for (const id of ['safeSheet','safeRange','safeText','safeValues','safeSecrets','safeExclude'])
+  for (const id of ['safeRange','safeText','safeValues','safeSecrets','safeExclude'])
     $(id).addEventListener($(id).tagName==='SELECT'?'change':'input', reset);
-  $('safeSheet').addEventListener('change',suggestRange);
+
   $('safePassword').addEventListener('input', () => {
     revision++;
     exported = null;
@@ -5739,40 +5759,59 @@ const SafeXlsx = (() => {
     RedactLimits.checkFile(file.size);
     return file.arrayBuffer();
   }
-  const drop=$('safeDrop');
-  for(const name of ['dragenter','dragover','dragleave','drop'])
-    drop.addEventListener(name,event=>{
-      event.preventDefault();
-      drop.classList.toggle('over',name==='dragenter'||name==='dragover');
-      if(name==='drop' && event.dataTransfer.files.length) loadBook(event.dataTransfer.files[0]);
-    });
-  $('safeFile').onchange=()=>{
-    const file=$('safeFile').files[0];
-    $('safeFile').value='';
-    if(file) loadBook(file);
-  };
-  async function loadBook(file) {
-    const turn = ++loadId;
-    reset(); book = null; show('safeSettings',false);
-    $('safeFileInfo').textContent='Читаем '+file.name+'…';
-    $('safeSheet').replaceChildren(); $('safeInventory').textContent = '';
-    for(const id of ['safeExclude','safeSecrets','safePassword','safeRange','safeValues']) $(id).value='';
-    try {
-      const buffer = await read(file);
-      const fixed=await window.Anon.repairXlsx(buffer,JSZip);
-      const next = new ExcelJS.Workbook();
-      await next.xlsx.load(fixed.changed?fixed.buffer:buffer);
-      if (turn !== loadId) return;
-      book = next;
-      $('safeInventory').textContent = next.worksheets.map(s => s.name + (s.state==='hidden'?' (скрыт)':s.state==='veryHidden'?' (глубоко скрыт)':'')).join(', ');
-      for (const sheet of next.worksheets)
-        if (!sheet.state || sheet.state === 'visible') $('safeSheet').add(new Option(sheet.name, sheet.id));
-      if(!$('safeSheet').options.length) throw new Error('В книге нет видимых листов.');
-      suggestRange();
-      $('safeFileInfo').textContent=file.name+' · '+Math.ceil(file.size/1024)+' КБ';
-      show('safeSettings',true);
-    } catch(e) { if(turn===loadId) $('safeFileInfo').textContent='Не удалось открыть '+file.name+'. '+e.message; }
-  };
+  function refresh() {
+    saveArea(); areaMode=null; reset();
+    const ai=$('destAI').checked;
+    $('modeRedact').classList.toggle('ai-mode',ai);
+    state=loading?null:window.RedactUI.currentSheet();
+    book=window.RedactUI.currentBook();
+    if(state) window.RedactUI.renderSheetOptions();
+    const supported=book && /\.xlsx$/i.test(window.RedactUI.currentFile());
+    const sheet=book?.getWorksheet(state?.name);
+    const visible=sheet && (!sheet.state || sheet.state==='visible');
+    $('destinationHint').textContent=ai ? 'Выгрузка выбранного листа XLSX с отдельным ключом.' : 'Сохраняются формулы и поддерживаемое оформление.';
+    show('safeSettings',Boolean(state && ai && supported && visible));
+    if(!ai || !state) return;
+    if(!supported || !visible) {
+      status(!supported?'Для этого формата выберите внутренний режим. Для выгрузки в ИИ откройте XLSX.':'Скрытый лист исключён. Выберите видимый лист.');
+      return;
+    }
+    areaMode=state.mode;
+    suggestRange();
+    const defaults={safeRange:$('safeRange').value,safeExclude:'',safeText:'alias',safeValues:'',safeSecrets:''};
+    const settings=areaSettings.get(state)?.[areaMode] || defaults;
+    for(const id of areaFields) $(id).value=settings[id];
+    const table=state.mode==='table';
+    show('aiTable',table); show('aiFree',!table);
+    if(!table) return;
+    if(!choices.has(state)) choices.set(state,new Map());
+    const rules=choices.get(state), body=$('aiColumns');
+    body.replaceChildren();
+    for(const column of state.an.columns) {
+      if(!column.nonEmpty && !sheet.getCell(state.an.headerRow,column.c).value) continue;
+      const row=body.insertRow(), cfg=state.cols[column.c];
+      row.insertCell().textContent=column.letter+' · '+column.name;
+      row.insertCell().textContent=window.Anon.TYPE_NAMES[column.detected] || 'Текст';
+      row.insertCell().textContent=column.samples.map(window.RedactUI.fmt).join(' · ');
+      const select=document.createElement('select');
+      select.setAttribute('aria-label','Действие для '+column.name);
+      const incompatible=['scale','shift','noise','round','smart'].includes(cfg?.method);
+      select.add(new Option(incompatible?'Выберите замену внутреннему методу':'Выберите действие',''));
+      for(const [key,label] of [['alias','Заменить псевдонимом'],['skip','Исключить'],['keep','Оставить исходные значения']])
+        select.add(new Option(label,key));
+      const saved=rules.get(column.c);
+      if(saved && saved.method===cfg?.method) select.value=saved.action;
+      else rules.delete(column.c);
+      select.onchange=()=>{rules.set(column.c,{method:cfg?.method,action:select.value});reset();};
+      row.insertCell().append(select);
+    }
+  }
+  window.addEventListener('redact-loading',()=>{
+    loading=true;areaMode=null;book=state=null;reset();show('safeSettings',false);
+    for(const id of ['safePassword','safeExclude','safeSecrets']) $(id).value='';
+  });
+  window.addEventListener('redact-sheet',()=>{loading=false;refresh();});
+  for(const id of ['destAI','destInternal']) $(id).onchange=refresh;
   function position(address) {
     const m=/^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(address);
     if (!m) throw new Error('Введите адрес в формате B2 или B2:D20');
@@ -5788,7 +5827,7 @@ const SafeXlsx = (() => {
   $('safePreview').onclick = async () => {
     reset(); const turn=revision;
     try {
-      const sheet=book?.getWorksheet(Number($('safeSheet').value));
+      const sheet=book?.getWorksheet(state?.name);
       if(!sheet) throw new Error('Выберите видимый лист');
       const coords=$('safeRange').value.trim().toUpperCase().split(':');
       if(coords.length>2) throw new Error('Выберите один прямоугольный диапазон');
@@ -5809,19 +5848,25 @@ const SafeXlsx = (() => {
         if(excludes.has(src)||sheet.getRow(r).hidden||sheet.getColumn(c).hidden) {
           lines.push([src,'','Исключено','']); continue;
         }
+        const table=state.mode==='table';
+        const columnAction=table?choices.get(state)?.get(c)?.action:null;
+        if(table && (r<state.an.headerRow || columnAction==='skip')) {
+          lines.push([src,'','Исключено','']);continue;
+        }
         let type=v instanceof Date?'date':typeof v;
         if(!['number','string','date','boolean'].includes(type) || cell.isMerged || (type==='number'&&!Number.isFinite(v))) {
           lines.push([src,'','Добавьте адрес в исключения (формула или неподдерживаемая ячейка)','']); blocked=true;continue;
         }
-        const action=type==='string'?texts:values;
+        const action=columnAction || (state.mode==='table'?'':type==='string'?texts:values);
         if(!action) {blocked=true; lines.push([src,String(v),'Выберите действие','']);continue;}
         if(action==='skip'){lines.push([src,'','Исключено','']);continue;}
         const value=type==='date'?v.toISOString():v;
-        const out=action==='alias'?await alias(value):value;
+        const neutralHeader=table && r===state.an.headerRow && action==='alias';
+        const out=neutralHeader?'Столбец '+address(1,c).slice(0,-1):action==='alias'?await alias(String(value)):value;
         if(turn!==revision) return;
         if(action==='alias') replaced.add(value);
         const dst=address(r-start.row+1,c-start.col+1);
-        cells.push({address:dst,type,value:out});
+        cells.push({address:dst,type:action==='alias'?'string':type,value:out});
         original.push({address:src,output:dst,type,value,published:out});
         lines.push([src,String(value),String(out),dst]);
       }

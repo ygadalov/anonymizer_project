@@ -72,16 +72,18 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label="Режим">
-    <button class="tab" role="tab" id="tabSafe" aria-selected="true" aria-controls="modeSafe"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>XLSX для ИИ</button>
-    <button class="tab" role="tab" id="tabRedact" aria-selected="false" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Внутренний режим Excel</button>
+    <button class="tab" role="tab" id="tabRedact" aria-selected="true" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Таблица Excel</button>
     <button class="tab" role="tab" id="tabDoc" aria-selected="false" aria-controls="modeDoc" title="Обезличивание документов .docx"><svg class="i i20" aria-hidden="true"><use href="#i-file-text"></use></svg>Документ Word</button>
     <button class="tab" role="tab" id="tabRestore" aria-selected="false" aria-controls="modeRestore"><svg class="i i20" aria-hidden="true"><use href="#i-undo-2"></use></svg>Восстановить по ключу</button>
   </div>
 
   <button class="btn secondary hidden" type="button" id="cancelRead">Отменить проверку/чтение файла</button>
 
-  {{FILE:src/safe-panel.html}}
-  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="hidden"><p>Внутренний режим сохраняет формулы и оформление. Для передачи XLSX внешнему сервису выберите «XLSX для ИИ».</p>
+  <div id="modeRedact" role="tabpanel" aria-labelledby="tabRedact" class="ai-mode">
+    <div class="row-controls"><span class="seg" role="radiogroup" aria-label="Назначение файла">
+      <label><input id="destAI" type="radio" name="destination" checked><span>Для ИИ</span></label>
+      <label><input id="destInternal" type="radio" name="destination"><span>Внутренний режим</span></label>
+    </span><span id="destinationHint" class="small muted">Выгрузка выбранного листа XLSX с отдельным ключом.</span></div>
 
   <!-- Шаг 1 -->
   <section class="card" id="step1">
@@ -161,6 +163,7 @@
     </div>
   </section>
 
+  {{FILE:src/safe-panel.html}}
   <!-- Шаг 3 -->
   <section class="card hidden" id="step3">
     <h2 class="h2 step"><span class="num">3</span>Общие параметры</h2>
@@ -195,7 +198,7 @@
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <span class="spacer"></span>
       <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа (прежний режим)</button>
-      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
     </div>
     <div id="previewStats" class="small muted"></div>
     <div id="legend" class="legend small muted hidden">
@@ -296,7 +299,7 @@
       <div class="row-controls toolbar">
         <span class="small muted" id="dStats"></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
       </div>
       <div class="legend small muted">
         <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
