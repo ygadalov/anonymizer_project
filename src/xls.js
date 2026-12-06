@@ -150,7 +150,6 @@
     let data;
     try { data = await parseInWorker(buffer, sniff(buffer) === 'html'); }
     catch (e) {
-      console.error('xls:', e);
       throw new Error(/password|encrypt/i.test(e.message) ? 'файл .xls защищён паролем — снимите защиту в Excel и попробуйте снова'
         : /долго|лимит|время|отмен|слишком|более|много/.test(e.message) ? e.message
         : 'файл .xls повреждён или сохранён в формате, который Redact не знает. Откройте его в Excel и сохраните как .xlsx');

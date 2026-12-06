@@ -1,0 +1,57 @@
+<section id="modeSafe" class="card hidden" aria-labelledby="safeExportHeading">
+  <div class="row-controls ai-review-toolbar">
+    <h2 class="h2" id="safeExportHeading">Проверка выгрузки для ИИ</h2>
+    <button class="btn ghost" type="button" id="safeSaveProfile"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
+  </div>
+  <p id="safeProfileInfo" class="small muted" role="status"></p>
+  <p class="small muted">В XLSX попадут только значения из предпросмотра. Сохраните зашифрованный ключ отдельно.</p>
+  <p class="small muted">Из известных сумм и дат можно оценить общий коэффициент или сдвиг. Сборка новой книги и шифрование ключа не устраняют этот риск.</p>
+  <div id="safeReview" class="hidden">
+    <h3 class="body-strong"><span class="label-row">Листы и диапазоны<button class="info-tip" type="button" aria-label="О листах и диапазонах"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Оставьте поле пустым для всего листа или укажите диапазон, например A3:H100.</span></button></span></h3>
+    <div id="safeSheets" class="row-controls"></div>
+    <p id="safeScope" class="small muted"></p>
+    <p class="small muted">Скрытые строки и столбцы, метаданные, ссылки, примечания, колонтитулы, изображения и другие объекты исходной книги исключаются. Для таблиц строки над заголовками тоже исключаются. Пустые строки пропускаются.</p>
+    <h3 class="body-strong">Что попадёт в XLSX для ИИ</h3>
+    <div class="row-controls ai-review-toolbar">
+      <div class="seg" aria-label="Состав выгрузки">
+        <label><input type="radio" name="safeReviewTab" value="data" checked><span id="safeDataTab">Данные</span></label>
+        <label><input type="radio" name="safeReviewTab" value="header"><span>Заголовки</span></label>
+        <label><input type="radio" name="safeReviewTab" value="total"><span id="safeTotalTab">Итоги</span></label>
+        <label><input type="radio" name="safeReviewTab" value="excluded"><span id="safeExcludedTab">Исключено</span></label>
+      </div>
+      <label class="chk hidden" id="safeHeaderFilter"><input type="checkbox" id="safeOnlyOriginalHeaders"> Только без изменений</label>
+      <button class="btn secondary hidden" type="button" id="safeGoTotals">К настройке итогов</button>
+    </div>
+    <div class="table-scroll hidden" id="safeReviewTableWrap"><table class="data ai-review-table" id="safeReviewTable"></table></div>
+    <p class="small muted hidden" id="safeReviewEmpty"></p>
+    <div class="row-controls preview-pagination hidden" id="safeReviewPager">
+      <button class="btn ghost" type="button" id="safeReviewPrev">Назад</button>
+      <span class="small muted" id="safeReviewPageLabel" aria-live="polite"></span>
+      <button class="btn ghost" type="button" id="safeReviewNext">Далее</button>
+    </div>
+    <div id="safeKeepReview" class="hidden">
+      <label class="chk"><input type="checkbox" id="safeKeepConfirm"> Я подтверждаю включение перечисленных исходных значений</label>
+    </div>
+    <div id="safeExcludeReview" class="hidden">
+      <p class="small muted" id="safeExcludeCount"></p>
+      <label class="chk"><input type="checkbox" id="safeExcludeConfirm"> Я подтверждаю исключение перечисленных ячеек</label>
+    </div>
+    <details>
+      <summary><span class="label-row"><span>Контрольные слова и значения</span><button class="info-tip" type="button" aria-label="О контрольных словах и значениях"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Укажите данные, которые не должны попасть в файл для ИИ, например название компании, ИНН или дату. Redact ищет их в готовом XLSX. При совпадении скачивание блокируется, а сообщение показывает лист и адрес ячейки.</span></button></span></summary>
+      <label class="field"><span class="caption">По одному значению на строку.</span><textarea id="safeSecrets"></textarea></label>
+    </details>
+    <div class="keybox-row">
+      <label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label>
+      <button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button>
+    </div>
+    <div class="row-controls">
+      <button class="btn secondary" id="safeSave" disabled>Скачать XLSX для ИИ</button>
+      <button class="btn secondary" id="safeSaveKey" disabled>Скачать зашифрованный ключ</button>
+    </div>
+  </div>
+  <p id="aiExportStatus" class="small" role="status"></p>
+  <div id="aiVerificationDetails" class="notice danger hidden">
+    <ul id="aiVerificationCells" class="ai-review-list"></ul>
+    <p class="small">Найдите указанные ячейки в исходном листе. Проверьте метод обезличивания столбца или сузьте диапазон выгрузки, затем запустите проверку снова.</p>
+  </div>
+</section>

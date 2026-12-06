@@ -1,15 +1,17 @@
-import asyncio,json
+import asyncio,json,os
 from pathlib import Path
 from playwright.async_api import async_playwright
 root=Path(__file__).resolve().parents[1]
+artifacts=root/'dist'/'browser-validation'
+artifacts.mkdir(parents=True,exist_ok=True)
 async def main():
  async with async_playwright() as p:
-  browser=await p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+  browser=await p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=['--no-sandbox'])
   ctx=await browser.new_context(offline=True)
   page=await ctx.new_page(); errors=[]; requests=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.on('request',lambda r:requests.append(r.url))
-  await page.set_content((root/'dist/Redact_v6.3.html').read_text()); await page.wait_for_timeout(700)
+  await page.goto((root/'dist/Redact_v6.4.html').as_uri()); await page.wait_for_timeout(700)
   result=await page.evaluate('''async () => {
     const z=new JSZip();z.file('word/document.xml','<root><text>Offline</text></root>');
     const b=await z.generateAsync({type:'arraybuffer'});
@@ -22,21 +24,21 @@ async def main():
   await page.locator('#btnAll').click()
   async with page.expect_download() as download_info:
    await page.locator('#btnDownload').click()
-  download=await download_info.value; await download.save_as(root/'validation/anonymous.csv')
-  red=(root/'validation/anonymous.csv').read_text(encoding='utf-8-sig')
+  download=await download_info.value; await download.save_as(artifacts/'anonymous.csv')
+  red=(artifacts/'anonymous.csv').read_text(encoding='utf-8-sig')
   assert 'Вересков' not in red and 'Нордлиния' not in red
   async with page.expect_download() as key_info:
    await page.locator('#btnKey').click()
-  key=await key_info.value; await key.save_as(root/'validation/key.xlsx')
+  key=await key_info.value; await key.save_as(artifacts/'key.xlsx')
   await page.locator('#tabRestore').click()
-  await page.locator('#rFile').set_input_files(root/'validation/anonymous.csv')
+  await page.locator('#rFile').set_input_files(artifacts/'anonymous.csv')
   await page.locator('#rFileInfo').filter(has_text='anonymous.csv').wait_for()
-  await page.locator('#rKey').set_input_files(root/'validation/key.xlsx')
+  await page.locator('#rKey').set_input_files(artifacts/'key.xlsx')
   await page.locator('#rKeyInfo').filter(has_text='key.xlsx').wait_for()
   async with page.expect_download() as restored_info:
    await page.locator('#btnRestore').click()
-  restored=await restored_info.value; await restored.save_as(root/'validation/restored.csv')
-  back=(root/'validation/restored.csv').read_text(encoding='utf-8-sig')
+  restored=await restored_info.value; await restored.save_as(artifacts/'restored.csv')
+  back=(artifacts/'restored.csv').read_text(encoding='utf-8-sig')
   assert back.strip()==fixture.strip(),repr(back)
   result['ui_csv_roundtrip']=True
   # Exercise the updated SheetJS in its real Blob Worker, then the XLS UI roundtrip.
@@ -55,27 +57,27 @@ async def main():
   await page.locator('#colsTable tr[data-c="6"] select[data-k="method"]').select_option('keep')
   async with page.expect_download() as info:
    await page.locator('#btnDownload').click()
-  anon=await info.value; await anon.save_as(root/'validation/anonymous.xlsx')
+  anon=await info.value; await anon.save_as(artifacts/'anonymous.xlsx')
   async with page.expect_download() as info:
    await page.locator('#btnKey').click()
-  key=await info.value; await key.save_as(root/'validation/xls-key.xlsx')
+  key=await info.value; await key.save_as(artifacts/'xls-key.xlsx')
   async def workbook_values(path):
    return await page.evaluate('''async bytes => {
     const wb=new ExcelJS.Workbook();await wb.xlsx.load(new Uint8Array(bytes).buffer);
     return wb.worksheets[0].getSheetValues();
    }''',list(path.read_bytes()))
-  anon_values=await workbook_values(root/'validation/anonymous.xlsx')
+  anon_values=await workbook_values(artifacts/'anonymous.xlsx')
   assert 'Вересков' not in json.dumps(anon_values,ensure_ascii=False,default=str)
   assert 'Нордлиния' not in json.dumps(anon_values,ensure_ascii=False,default=str)
   await page.locator('#tabRestore').click()
-  await page.locator('#rFile').set_input_files(root/'validation/anonymous.xlsx')
+  await page.locator('#rFile').set_input_files(artifacts/'anonymous.xlsx')
   await page.locator('#rFileInfo').filter(has_text='anonymous.xlsx').wait_for()
-  await page.locator('#rKey').set_input_files(root/'validation/xls-key.xlsx')
+  await page.locator('#rKey').set_input_files(artifacts/'xls-key.xlsx')
   await page.locator('#rKeyInfo').filter(has_text='xls-key.xlsx').wait_for()
   async with page.expect_download() as info:
    await page.locator('#btnRestore').click()
-  restored=await info.value; await restored.save_as(root/'validation/restored.xlsx')
-  restored_values=await workbook_values(root/'validation/restored.xlsx')
+  restored=await info.value; await restored.save_as(artifacts/'restored.xlsx')
+  restored_values=await workbook_values(artifacts/'restored.xlsx')
   assert restored_values==baseline,(restored_values,baseline)
   result['ui_xls_roundtrip']=True
   # Legacy byte encodings must also work inside the new full library in a Worker.
@@ -88,8 +90,8 @@ async def main():
    assert values==['ООО "Вересков"','000154'],values
   result['worker_codepages']=[1251,866]
   result.update(errors=errors,network_requests=[x for x in requests if x.startswith(('http:','https:'))],offline=True)
-  await page.screenshot(path=str(root/'validation/offline.png'),full_page=True)
-  (root/'validation/browser-results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2));print(json.dumps(result,ensure_ascii=False))
-  assert not errors and not result['network_requests'] and result['version']=='6.3'
+  await page.screenshot(path=str(artifacts/'offline.png'),full_page=True)
+  (artifacts/'browser-results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2));print(json.dumps(result,ensure_ascii=False))
+  assert not errors and not result['network_requests'] and result['version']=='6.4'
   await browser.close()
 asyncio.run(main())

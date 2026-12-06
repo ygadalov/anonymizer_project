@@ -45,7 +45,6 @@
       ['d2', 'd3'].forEach(id => $(id).classList.remove('hidden'));
       replan();
     } catch (e) {
-      console.error(e);
       $('dFileInfo').textContent = '';
       toast('Не удалось прочитать документ: ' + e.message, 7000, 'error');
     }
@@ -233,7 +232,6 @@
       download(blob, baseName() + '_redact.docx');
       toast(`Заменено вхождений: ${replaced.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });
@@ -277,7 +275,6 @@
         toast('Ключ соответствий сохранён без пароля. Храните его отдельно от документа', 5000);
       }
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить ключ: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });

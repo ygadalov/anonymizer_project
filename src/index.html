@@ -93,7 +93,7 @@
     <div id="fileInfo" class="small"></div>
     <div class="row-controls settings-line">
       <label class="btn secondary"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="profileFile1" accept=".json,application/json" hidden></label>
-      <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по столбцам, лист, строка заголовков и флажки. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
+      <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по порядку листов и столбцов, строка заголовков и флажки. Имена листов, заголовки и секретная фраза в JSON не записываются. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
       <span class="small muted" id="pendingInfo"></span>
       <span class="spacer"></span>
       <button class="btn danger hidden" id="btnClear" title="Убрать файл, настройки столбцов и предпросмотр, чтобы начать с другим файлом. Общие параметры шага 3 сохраняются"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
@@ -182,7 +182,6 @@
       <label class="chk"><input type="checkbox" id="clearNotes" checked> Удалить примечания ячеек</label>
       <label class="chk"><input type="checkbox" id="clearHF" checked> Очистить колонтитулы</label>
       <label class="chk"><input type="checkbox" id="dropUnused" checked> Удалять из результата листы, которые не обезличиваются<button class="info-tip" type="button" aria-label="Подробнее"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Если выключить, листы без выбранных методов попадут в результат как есть — вместе с исходными данными</span></button></label>
-      <label class="chk"><input type="checkbox" id="profileWithKey"> Сохранять в файле настроек секретную фразу, коэффициент и сдвиг дат<button class="info-tip" type="button" aria-label="Подробнее"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Это три поля выше: от них зависит, какими получатся псевдонимы, суммы и даты. С ними файл настроек в следующий раз даст те же замены — «Контрагент 017» останется тем же контрагентом, и выгрузки за разные периоды можно сравнивать. Но по такому файлу можно вернуть суммы и даты и проверить догадки о настоящих названиях, поэтому храните его так же отдельно от обезличенных файлов, как ключ</span></button></label>
     </div>
   </section>
 
@@ -191,9 +190,11 @@
     <h2 class="h2 step"><span class="num">4</span>Проверка и результат</h2>
     <div class="row-controls toolbar">
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
-      <span class="spacer"></span>
-      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Для внешней передачи</button>
-      <button class="btn primary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+      <div class="seg hidden" id="previewViews" aria-label="Вид предпросмотра">
+        <label><input type="radio" name="previewView" value="shared" checked><span>После обезличивания</span></label>
+        <label><input type="radio" name="previewView" value="export"><span>XLSX для ИИ</span></label>
+      </div>
+      <select class="hidden" id="previewExportSheet" aria-label="Лист XLSX для ИИ"></select>
     </div>
     <div id="previewStats" class="small muted"></div>
     <div id="legend" class="legend small muted hidden">
@@ -201,11 +202,21 @@
       <span class="item"><span class="rv rv-token">замена</span>новое значение</span>
       <span class="item hidden" id="legendCleared"><span class="rv-empty" style="width:6ch" aria-hidden="true"></span>очищено — пустая ячейка</span>
     </div>
+    <div id="previewWidthHelp" class="small muted preview-width-help hidden">Потяните за правую границу заголовка, чтобы изменить ширину столбца. Двойной щелчок вернёт исходную ширину.</div>
     <div class="table-scroll"><table class="data preview" id="previewTable"></table></div>
+    <div id="previewPagination" class="row-controls preview-pagination hidden">
+      <button class="btn ghost" type="button" id="previewPrev">Назад</button>
+      <span id="previewPageLabel" class="small muted" aria-live="polite"></span>
+      <button class="btn ghost" type="button" id="previewNext">Далее</button>
+    </div>
     <div id="warnings"></div>
-
+    <div class="row-controls toolbar">
+      <button class="btn secondary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать внутренний файл</button>
+      <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа</button>
+      <button class="btn ghost" id="btnPrepareAI" type="button" aria-controls="modeSafe" aria-expanded="false"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Скачать для ИИ</button>
+    </div>
     <div class="keybox">
-      <h3 class="body-strong keybox-title"><svg class="i i20" aria-hidden="true"><use href="#i-key-round"></use></svg>Ключ соответствий<button class="info-tip" type="button" aria-label="О ключе"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">По ключу можно вернуть исходные данные: в этот файл или в файл, который пришлют в ответ. <b>Храните ключ отдельно от обезличенного файла.</b> С паролем ключ сохраняется зашифрованным файлом .redactkey — без пароля его не открыть. Без пароля — обычной таблицей Excel, которую может открыть любой.</span></button></h3>
+      <h3 class="body-strong keybox-title"><svg class="i i20" aria-hidden="true"><use href="#i-key-round"></use></svg>Ключ внутреннего файла<button class="info-tip" type="button" aria-label="О ключе"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">По ключу можно вернуть исходные данные: в этот файл или в файл, который пришлют в ответ. <b>Храните ключ отдельно от обезличенного файла.</b> С паролем ключ сохраняется зашифрованным файлом .redactkey — без пароля его не открыть. Без пароля — обычной таблицей Excel, которую может открыть любой.</span></button></h3>
       <div class="keybox-row">
         <div class="field">
           <label class="caption" for="keyPass">Пароль</label>
@@ -219,6 +230,7 @@
       </div>
     </div>
   </section>
+  {{FILE:src/safe-panel.html}}
   </div>
 
   <!-- ===== Режим «Документ Word» (src/docapp.js, src/docx.js) ===== -->
@@ -294,7 +306,7 @@
       <div class="row-controls toolbar">
         <span class="small muted" id="dStats"></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Обезличить и скачать</button>
+        <button class="btn primary" id="btnDDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать для внутренней работы</button>
       </div>
       <div class="legend small muted">
         <span class="item"><span class="rv rv-detected">найдено</span>исходное значение</span>
@@ -323,6 +335,15 @@
 
   <!-- ===== Режим восстановления ===== -->
   <div id="modeRestore" role="tabpanel" aria-labelledby="tabRestore" class="hidden">
+    <section class="card">
+      <h2 class="h2 step"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Восстановить XLSX для ИИ</h2>
+      <div class="grid2">
+        <label class="drop drop-sm" id="safeReturnDrop"><input id="safeReturn" type="file" accept=".xlsx" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg><span class="body-strong">Исходная выгрузка XLSX</span><span class="small muted" id="safeReturnName">Перетащите файл или нажмите, чтобы выбрать</span></label>
+        <label class="drop drop-sm" id="safeKeyDrop"><input id="safeKeyFile" type="file" accept=".redactkey" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-key-round"></use></svg><span class="body-strong">Зашифрованный ключ</span><span class="small muted" id="safeKeyName">Выберите отдельный файл .redactkey</span></label>
+      </div>
+      <div class="keybox-row"><label class="field"><span class="caption">Пароль ключа</span><input id="safeUnlock" type="password" autocomplete="current-password"></label><button class="btn primary" id="safeRestore">Восстановить значения XLSX</button></div>
+      <p class="small" role="status" id="safeRestoreStatus"></p>
+    </section>
     <section class="card" id="r1">
       <h2 class="h2 step"><span class="num">1</span>Файл и ключ</h2>
       <div class="grid2">
@@ -420,6 +441,10 @@
 <script>{{FILE:src/freesheet.js}}</script>
 <script>{{FILE:src/app.js}}</script>
 <script>{{FILE:src/restore.js}}</script>
+<script>{{FILE:src/safe-key.js}}</script>
+<script>{{FILE:src/safe-xlsx.js}}</script>
+<script>{{FILE:src/safe-plan.js}}</script>
+<script>{{FILE:src/safe-app.js}}</script>
 <script>{{FILE:src/dropdown.js}}</script>
 <script>{{FILE:src/tooltip.js}}</script>
 <script>{{FILE:src/info-tooltip.js}}</script>

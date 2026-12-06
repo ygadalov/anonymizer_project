@@ -96,7 +96,6 @@
       $('rFileInfo').innerHTML = `${icon(docx ? 'file-text' : 'file-spreadsheet', 'i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size / 1024).toFixed(0)} КБ</span>`;
       setup(true);
     } catch (e) {
-      console.error(e);
       $('rFileInfo').textContent = '';
       toast('Не удалось прочитать файл: ' + e.message, 7000, 'error');
     }
@@ -157,7 +156,6 @@
         setKey(obj);
       }
     } catch (e) {
-      console.error(e);
       $('rKeyInfo').textContent = '';
       toast('Не удалось прочитать ключ: ' + e.message, 7000, 'error');
     }
@@ -388,7 +386,6 @@
         download(blob, R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored.docx');
         toast(`Восстановлено вхождений: ${restored.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
       } catch (e) {
-        console.error(e);
         toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
       } finally { btn.disabled = false; }
       return;
@@ -435,7 +432,6 @@
       }
       toast(`Восстановлено значений: ${total.toLocaleString('ru-RU')}. Файл сохранён в «Загрузки»`);
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить файл: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });

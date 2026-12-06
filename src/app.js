@@ -49,11 +49,7 @@
     toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
   }
 
-  // ---------- localStorage: запоминаем настройки для одинаковой структуры файла ----------
-  const store = {
-    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* недоступно — не страшно */ } },
-  };
+  const store = new Map();
   const layoutKey = (an = S.an) => an ? 'anon-layout:' + A.cyrb128(an.columns.map(c => c.name).join('␟'))[0].toString(36) : null;
 
   // ---------- Загрузка файла ----------
@@ -63,7 +59,17 @@
   drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadFile(f); });
   $('file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) loadFile(f); ev.target.value = ''; });
 
+  let reading=false, sourceFile;
   async function loadFile(file) {
+    if(reading) { toast('Дождитесь окончания чтения файла'); return; }
+    reading=true;
+    clearTimeout(toastTimer); $('toast').classList.add('hidden');
+    clearTimeout(previewTimer);
+    for(const id of ['step2','step3','step4']) $(id).inert=true;
+    invalidateResult();
+    window.dispatchEvent(new Event('redact-file-reset'));
+    sourceFile=file;
+    previewLocation=null;
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     $('fileInfo').textContent = 'Читаем файл…';
     try {
@@ -113,18 +119,26 @@
       $('btnClear').classList.remove('hidden');
       ['step2', 'step3', 'step4'].forEach(id => $(id).classList.remove('hidden'));
       showSheet(S.sheetIndex);
-      if (S.pending) { applySettings(S.pending.p, S.pending.name); }
+      if (S.pending) {
+        const {p,name}=S.pending;
+        try { await applySettings(p,name); }
+        catch(error) { toast('Не удалось применить настройки: '+error.message,6000); }
+      }
     } catch (e) {
-      console.error(e);
-      $('fileInfo').textContent = '';
+      clearRedact();
+      $('fileInfo').textContent = 'Не удалось прочитать файл: '+e.message;
       toast('Не удалось прочитать файл: ' + e.message, 7000);
-    }
+    } finally { reading=false; for(const id of ['step2','step3','step4']) $(id).inert=false; if(S.an) ensurePreview(); }
   }
 
   // ---------- Очистить: начать работу с другим файлом без перезагрузки страницы ----------
   // Убираются файл, настройки столбцов, предпросмотр и пароль ключа; общие параметры шага 3 остаются,
   // чтобы несколько выгрузок можно было обезличить одним ключом
   function clearRedact() {
+    sourceFile=null;
+    previewLocation=null;
+    invalidateResult();
+    window.dispatchEvent(new Event('redact-file-reset'));
     Object.assign(S, {
       pending: null, loadNotes: [], kind: null, fileName: '', buffer: null, wb: null,
       sheets: [], sheetIndex: 0, grid: null, csv: null, an: null, cols: {}, result: null,
@@ -203,7 +217,7 @@
       const n = activeCount(st);
       const hidden = S.wb && S.wb.worksheets[i].state && S.wb.worksheets[i].state !== 'visible' ? ' (скрытый)' : '';
       const status = st.mode === 'free' ? 'свободный лист' : n ? `${n} ${A.plural(n, 'столбец', 'столбца', 'столбцов')}` : 'не обезличивается';
-      return `<option value="${i}">${esc(st.name)}${hidden} · ${status}</option>`;
+      return `<option value="${i}">${esc(st.name)}${hidden}${status ? ' · '+status : ''}</option>`;
     }).join('');
     sel.value = String(S.sheetIndex);
     sel.disabled = S.sheets.length < 2;
@@ -228,6 +242,7 @@
     renderSheetOptions();
     renderColumns();
     schedulePreview();
+
   }
 
   $('sheet').addEventListener('change', () => showSheet(+$('sheet').value));
@@ -360,7 +375,16 @@
   $('btnSeed').addEventListener('click', () => { newSeed(); schedulePreview(); });
   $('btnFactor').addEventListener('click', () => { $('factor').value = A.factorFromSeed(A.randomSeed()); schedulePreview(); });
   $('btnShift').addEventListener('click', () => { $('shiftDays').value = A.shiftFromSeed(A.randomSeed()); schedulePreview(); });
-  ['seed', 'factor', 'shiftDays', 'keepForm', 'clearHF'].forEach(id => $(id).addEventListener('change', schedulePreview));
+  ['seed','factor','shiftDays'].forEach(id=>$(id).addEventListener('input',schedulePreview));
+  ['keepForm','clearHF','clearNotes','clearMeta'].forEach(id=>$(id).addEventListener('change',schedulePreview));
+  $('headerRow').addEventListener('input',()=>{invalidateResult();});
+  $('colsTable').addEventListener('input',event=>{
+    if(event.target.matches('input[data-p]')) {
+      const row=event.target.closest('tr[data-c]');
+      S.cols[Number(row.dataset.c)][event.target.dataset.p]=event.target.value;
+      schedulePreview();
+    }
+  });
 
   function config() {
     return {
@@ -428,8 +452,8 @@
     if (ev.target.checked) FS.skip.delete(v); else FS.skip.add(v);
     schedulePreview();
   });
-  let fCustomTimer;
-  $('fCustom').addEventListener('input', () => { clearTimeout(fCustomTimer); fCustomTimer = setTimeout(schedulePreview, 400); });
+
+  $('fCustom').addEventListener('input', schedulePreview);
   ['fCustomForms', 'fCustomCase', 'fNumbers', 'fDates'].forEach(id => $(id).addEventListener('change', schedulePreview));
 
   // ---------- Файл настроек (JSON) ----------
@@ -469,28 +493,51 @@
     if (k) store.set(k, { columns: settingsColumns(), mode: S.sheets[S.sheetIndex].mode });
   }
   function collectSettings() {
-    const p = {
-      app: 'Redact',
-      appVersion: A.VERSION,
-      format: 1,
-      savedAt: new Date().toISOString(),
-      sourceFile: S.fileName,
-      sheet: S.kind === 'xlsx' ? S.sheets[S.sheetIndex].name : null,
-      headerRow: S.an.headerRow,
-      options: {
-        keepTotals: $('keepTotals').checked,
-        keepForm: $('keepForm').checked,
-        clearMeta: $('clearMeta').checked,
-        clearNotes: $('clearNotes').checked,
-        clearHF: $('clearHF').checked,
-        dropUnused: $('dropUnused').checked,
-      },
-      columns: settingsColumns(),   // текущий лист — для совместимости с прежними версиями
-      // все листы книги: методы и строка заголовков каждого
-      sheets: Object.fromEntries(S.sheets.map(st => [st.name, { headerRow: st.an.headerRow, columns: settingsColumns(st), mode: st.mode }])),
+    const groups=new Map();
+    function columnRule(st,col) {
+      const cfg=st.cols[col.c];
+      const rule={letter:col.letter,type:cfg.type,method:cfg.method};
+      for(const field of ['pct','step']) if(cfg[field]!==undefined && Number.isFinite(Number(cfg[field])))
+        rule[field]=Number(cfg[field]);
+      if(cfg.group) {
+        if(!groups.has(cfg.group)) groups.set(cfg.group,'Группа '+(groups.size+1));
+        rule.group=groups.get(cfg.group);
+      }
+      return rule;
+    }
+    const optionIds=['keepTotals','keepForm','clearMeta','clearNotes','clearHF','dropUnused'];
+    return {
+      app:'Redact',format:2,
+      options:Object.fromEntries(optionIds.map(id=>[id,$(id).checked])),
+      sheets:S.sheets.map(st=>({mode:st.mode,headerRow:st.an.headerRow,columns:st.an.columns.map(col=>columnRule(st,col))}))
     };
-    if ($('profileWithKey').checked) p.secret = { seed: $('seed').value, factor: +$('factor').value, shiftDays: +$('shiftDays').value };
-    return p;
+  }
+  function applyPositionalSettings(profile) {
+    if(!Array.isArray(profile.sheets) || profile.sheets.length!==S.sheets.length)
+      throw new Error('В книге другое количество листов');
+    const replacements=profile.sheets.map((rule,i)=>{
+      const current=S.sheets[i];
+      if(!['table','free'].includes(rule.mode)||!Number.isInteger(rule.headerRow)||rule.headerRow<1||
+        rule.headerRow>Math.max(1,current.grid.maxRow)||!Array.isArray(rule.columns))
+        throw new Error('Некорректные настройки листа');
+      const st=makeState(current.name,current.grid,rule.headerRow);
+      st.mode=rule.mode;
+      if(st.an.columns.map(c=>c.letter).join('|')!==rule.columns.map(c=>c.letter).join('|'))
+        throw new Error('Порядок столбцов отличается от файла настроек');
+      for(const [j,col] of st.an.columns.entries()) {
+        const item=rule.columns[j];
+        if(!A.METHODS[item.type]?.some(([key])=>key===item.method)) throw new Error('Некорректный метод столбца');
+        const cfg={...A.suggest(col),type:item.type,method:item.method};
+        for(const field of ['pct','step']) if(typeof item[field]==='number'&&Number.isFinite(item[field])) cfg[field]=item[field];
+        if(typeof item.group==='string' && /^Группа [1-9]\d*$/.test(item.group)) cfg.group=item.group;
+        st.cols[col.c]=cfg;
+      }
+      return st;
+    });
+    applyOptions(profile);
+    S.sheets=replacements;
+    showSheet(S.sheetIndex);
+    rememberLayout();
   }
   function applyOptions(p) {
     const o = p.options || p; // формат ранней версии хранил флаги в корне
@@ -503,8 +550,16 @@
     }
   }
   // Применить настройки к загруженному файлу
-  function applySettings(p, name) {
+  async function applySettings(p, name) {
+    if(p.format===2) {
+      applyPositionalSettings(p);
+      await window.RedactAI?.loadProfile(p.ai);
+      $('settingsInfo').textContent='Настройки применены по порядку листов и столбцов. Проверьте предпросмотр.';
+      toast('Настройки применены');
+      return;
+    }
     applyOptions(p);
+    await window.RedactAI?.loadProfile();
     // настройки по листам (с версии 3.6) или одного листа (прежние версии)
     const entries = p.sheets ? Object.entries(p.sheets) : [[p.sheet, { headerRow: p.headerRow, columns: p.columns || {} }]];
     let hit = 0, total = 0;
@@ -530,15 +585,19 @@
   async function readSettingsFile(f) {
     window.RedactLimits.checkFile(f.size);
     const p = JSON.parse(await f.text());
-    if (!p || typeof p !== 'object' || !p.columns) throw new Error('это не файл настроек Redact (нет раздела columns)');
+    if (!p || typeof p !== 'object' || (!p.columns && !(p.app==='Redact' && p.format===2 && Array.isArray(p.sheets)))) throw new Error('это не файл настроек Redact (нет раздела columns)');
     return p;
   }
 
-  $('btnSaveProfile').addEventListener('click', () => {
+  $('btnSaveProfile').addEventListener('click', async () => {
     if (!S.an) return;
     const p = collectSettings();
-    download(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), `Redact_settings_${baseName()}.json`);
-    toast(p.secret ? 'Настройки сохранены вместе с секретной фразой — не передавайте этот файл вместе с данными' : 'Настройки сохранены');
+    try {
+      const ai=await window.RedactAI?.saveProfile();
+      if(ai) p.ai=ai;
+      download(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), 'Redact_settings.json');
+      toast('Настройки сохранены');
+    } catch(error) { toast('Не удалось сохранить настройки: '+error.message,6000); }
   });
   // Загрузить настройки можно и до файла с данными — тогда они применятся при его загрузке
   for (const id of ['profileFile', 'profileFile1']) {
@@ -548,7 +607,7 @@
       if (!f) return;
       try {
         const p = await readSettingsFile(f);
-        if (S.an) applySettings(p, f.name);
+        if (S.an) await applySettings(p, f.name);
         else {
           S.pending = { p, name: f.name };
           $('pendingInfo').innerHTML = `Загружены настройки <b>${esc(f.name)}</b> — применятся к файлу с данными.`;
@@ -558,19 +617,170 @@
   }
 
   // ---------- Предпросмотр ----------
-  let previewTimer;
-  function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(runPreview, 250); }
+  let previewTimer, generation=0, snapshotConfig;
+  function invalidateResult() {
+    clearTimeout(previewTimer);
+    generation++;
+    S.result=null;
+    $('previewPagination').classList.add('hidden');
+    window.dispatchEvent(new Event('redact-invalidated'));
+  }
+  function schedulePreview() {
+    invalidateResult();
+    previewTimer=setTimeout(runPreview,250);
+  }
+  function ensurePreview() { if(!S.result) runPreview(); }
   $('btnPreview').addEventListener('click', runPreview);
 
+  const previewPageSize=25;
+  const previewDefaultWidth=152, previewMinWidth=88, previewMaxWidth=4096;
+  const previewRowNumberWidth=80, previewRowNumberMinWidth=76;
+  const previewWidths=new WeakMap();
+  let previewPage=0, previewRows=[], previewColumns=[], previewChanges;
+  let exportPreview, previewLocation;
+  function setExportPreview(view) {
+    exportPreview=view;
+    previewPage=0;
+    if(S.result) renderPreviewPage();
+  }
+  function showSource(sheetName,address,column) {
+    const index=S.sheets.findIndex(st=>st.name===sheetName);
+    if(index<0) return;
+    if(index!==S.sheetIndex) showSheet(index);
+    if(column) {
+      const row=$('colsTable').querySelector(`tr[data-c="${column}"]`);
+      row?.scrollIntoView({block:'center'});
+      row?.querySelector('select[data-k="method"]')?.focus({preventScroll:true});
+      return;
+    }
+    exportPreview=null;
+    ensurePreview();
+    previewLocation=address;
+    const rowIndex=previewRows.indexOf(SafePlan.position(address)?.r);
+    previewPage=Math.floor(Math.max(0,rowIndex)/previewPageSize);
+    renderPreviewPage();
+    const cell=$('previewTable').querySelector('.is-located');
+    (cell||$('previewTable')).scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  function preparePreview(free,changes) {
+    const rows=[], columns=new Set(), names=new Map(S.an.columns.map(col=>[col.c,col.name]));
+    for(let r=1;r<=S.grid.maxRow;r++) {
+      if(!free && r===S.an.headerRow) continue;
+      const row=S.grid.rows[r];
+      if(!row) continue;
+      let populated=false;
+      for(let c=1;c<row.length;c++) {
+        const cell=row[c];
+        if(cell && !cell.slave && (cell.f || cell.v!=null && cell.v!=='')) {
+          populated=true;
+          columns.add(c);
+        }
+      }
+      if(populated) rows.push(r);
+    }
+    previewRows=rows;
+    previewColumns=[...columns].sort((a,b)=>a-b).map(c=>({
+      c, label:A.colLetter(c)+(!free && names.has(c)?' · '+names.get(c):'')
+    }));
+    previewChanges=changes;
+    previewPage=0;
+    renderPreviewPage();
+  }
+  function previewCell(r,c) {
+    const address=A.colLetter(c)+r;
+    const cell=S.grid.rows[r]?.[c];
+    if(!cell || cell.slave) return '<td></td>';
+    const mark=address===previewLocation?' class="is-located"':'';
+    const before=fmt(cell.v);
+    if(cell.f) return `<td${mark} title="${address} · Формула"><span class="small muted">Формула</span>${before?' · '+esc(before):''}</td>`;
+    const id=r+':'+c;
+    if(!previewChanges.has(id)) return `<td${mark} title="${address} · ${esc(before)}">${esc(before)}</td>`;
+    const after=fmt(previewChanges.get(id));
+    const replacement=after
+      ?`<span class="rv rv-token">${esc(after)}</span>`
+      :'<span class="rv-empty" style="width:6ch" aria-label="Пустая ячейка"></span>';
+    return `<td${mark} title="${address} · ${esc(before)} → ${esc(after || 'пустая ячейка')}"><div class="pair"><span class="rv rv-detected">${esc(before)}</span><span class="line"><span class="rv-arrow" aria-hidden="true">→</span>${replacement}</span></div></td>`;
+  }
+  function renderPreviewPage() {
+    const rows=exportPreview?.rows ?? previewRows;
+    const dataColumns=exportPreview?.columns ?? previewColumns;
+    const grid=exportPreview?.grid ?? S.grid;
+    const start=previewPage*previewPageSize;
+    const end=Math.min(start+previewPageSize,rows.length);
+    const table=$('previewTable');
+    const hasRows=rows.length>0 || dataColumns.length>0;
+    table.innerHTML='';
+    if(hasRows) {
+      let widths=previewWidths.get(grid);
+      if(!widths) {
+        widths=new Map();
+        previewWidths.set(grid,widths);
+      }
+      const columns=[{c:0,label:'Строка'}, ...dataColumns].map(({c,label})=>{
+        const defaultWidth=c===0?previewRowNumberWidth:previewDefaultWidth;
+        const minWidth=c===0?previewRowNumberMinWidth:previewMinWidth;
+        return {c,label,defaultWidth,minWidth,width:widths.get(c) ?? defaultWidth};
+      });
+      const cols=columns.map(({width})=>`<col style="width:${width}px">`).join('');
+      const head=columns.map(({c,label,minWidth,width})=>`<th scope="col"${c===0?' class="r"':''}>${esc(label)}<span class="preview-resize" role="separator" aria-orientation="vertical" aria-label="Ширина столбца ${esc(label)}" aria-valuemin="${minWidth}" aria-valuemax="${previewMaxWidth}" aria-valuenow="${width}" tabindex="0"></span></th>`).join('');
+      const body=rows.slice(start,end).map(r=>`<tr><td class="r rownum">${r}</td>${dataColumns.map(col=>{
+        if(!exportPreview) return previewCell(r,col.c);
+        const value=exportPreview.values.get(r)?.get(col.c) ?? '';
+        return `<td title="${esc(value)}">${esc(value)}</td>`;
+      }).join('')}</tr>`).join('');
+      table.innerHTML=`<colgroup>${cols}</colgroup><thead><tr>${head}</tr></thead><tbody>${body}</tbody>`;
+      let totalWidth=columns.reduce((sum,col)=>sum+col.width,0);
+      table.style.width=totalWidth+'px';
+      const columnElements=table.querySelectorAll('col');
+      table.querySelectorAll('.preview-resize').forEach((handle,index)=>{
+        const {c,defaultWidth,minWidth}=columns[index];
+        const currentWidth=()=>widths.get(c) ?? defaultWidth;
+        const resize=target=>{
+          const width=Math.max(minWidth,Math.min(previewMaxWidth,Math.round(target)));
+          totalWidth+=width-currentWidth();
+          widths.set(c,width);
+          columnElements[index].style.width=width+'px';
+          table.style.width=totalWidth+'px';
+          handle.setAttribute('aria-valuenow',width);
+        };
+        let startX, startWidth;
+        handle.onpointerdown=event=>{
+          if(!event.isPrimary || event.button!==0) return;
+          startX=event.clientX;
+          startWidth=currentWidth();
+          handle.setPointerCapture(event.pointerId);
+        };
+        handle.onpointermove=event=>{
+          if(handle.hasPointerCapture(event.pointerId)) resize(startWidth+event.clientX-startX);
+        };
+        handle.ondblclick=()=>resize(defaultWidth);
+        handle.onkeydown=event=>{
+          const widthsByKey={ArrowLeft:currentWidth()-12,ArrowRight:currentWidth()+12,Home:defaultWidth};
+          if(!Object.hasOwn(widthsByKey,event.key)) return;
+          event.preventDefault();
+          resize(widthsByKey[event.key]);
+        };
+      });
+    }
+    $('previewWidthHelp').classList.toggle('hidden',!hasRows);
+    $('previewPagination').classList.toggle('hidden',!rows.length);
+    $('previewPageLabel').textContent=rows.length?`Строки ${start+1}–${end} из ${rows.length}`:'';
+    $('previewPrev').disabled=previewPage===0;
+    $('previewNext').disabled=end>=rows.length;
+  }
+  $('previewPrev').onclick=()=>{previewPage--;renderPreviewPage();};
+  $('previewNext').onclick=()=>{previewPage++;renderPreviewPage();};
+
   function runPreview() {
-    if (!S.an) return;
+    if (!S.an || reading) return;
+    clearTimeout(previewTimer);
     const t0 = performance.now();
-    S.result = computeResult(config());
+    snapshotConfig=config();
+    S.result = computeResult(snapshotConfig);
     const ms = Math.round(performance.now() - t0);
     renderSheetOptions();
     renderFree();
     const curFree = S.sheets[S.sheetIndex].mode === 'free';
-    const active = curFree ? [] : S.an.columns.filter(col => S.cols[col.c].method !== 'keep');
     const { mapping, warnings, stats } = S.result;
     const changes = S.result.bySheet[S.sheets[S.sheetIndex].name].changes;
     const where = stats.sheets > 1
@@ -582,36 +792,9 @@
         ` · уникальных замен: ${(mapping.length + (S.result.free ? S.result.free.plan.keyPairs.length : 0)).toLocaleString('ru-RU')} · ${ms} мс` +
         (stats.sheets + stats.freeSheets > 1 ? ` · ниже — лист «${S.sheets[S.sheetIndex].name}»` : '')
       : 'Столбцы для обезличивания не выбраны. Выберите метод хотя бы для одного столбца на шаге 2.';
-    const table = $('previewTable');
-    $('legend').classList.toggle('hidden', !active.length && !curFree);
-    // «очищено» в легенде — только если в предпросмотре есть очищенные ячейки
-    $('legendCleared').classList.toggle('hidden', !active.some(col => S.cols[col.c].method === 'clear'));
-    if (curFree) {
-      // свободный лист — список изменённых ячеек по порядку
-      const list = [...changes].slice(0, 40);
-      table.innerHTML = list.length ? `<thead><tr><th class="r">Ячейка</th><th>Было → стало</th></tr></thead><tbody>` + list.map(([k, nv]) => {
-        const [r, c] = k.split(':').map(Number);
-        const old = S.grid.rows[r][c].v;
-        return `<tr><td class="r rownum free-cell">${A.colLetter(c)}${r}</td><td title="${esc(fmt(old))} → ${esc(fmt(nv))}"><div class="pair"><span class="rv rv-detected">${esc(fmt(old))}</span><span class="line"><span class="rv-arrow" aria-hidden="true">→</span><span class="rv rv-token">${esc(fmt(nv))}</span></span></div></td></tr>`;
-      }).join('') + `</tbody>${changes.size > 40 ? `<tfoot><tr><td></td><td class="small muted">и ещё ${changes.size - 40} ${A.plural(changes.size - 40, 'ячейка', 'ячейки', 'ячеек')}</td></tr></tfoot>` : ''}` : '';
-    } else if (!active.length) { table.innerHTML = ''; }
-    else {
-      const rows = S.an.dataRows.filter(r => active.some(col => changes.has(r + ':' + col.c))).slice(0, 15);
-      const head = `<thead><tr><th class="r">Строка</th>${active.map(col => `<th>${esc(col.letter)} · ${esc(col.name)}</th>`).join('')}</tr></thead>`;
-      // RedactedValue: найдено (маркер) → заменено (токен) или скрыто (плашка)
-      const body = rows.map(r => `<tr><td class="r rownum">${r}</td>${active.map(col => {
-        const cell = S.grid.rows[r][col.c];
-        const old = cell && !cell.slave ? cell.v : null;
-        const key = r + ':' + col.c;
-        if (!changes.has(key)) return `<td>${old === null ? '' : `<span class="rv rv-original">${esc(fmt(old))}</span>`}</td>`;
-        const nv = changes.get(key);
-        const after = (nv === null || nv === '')
-          ? `<span class="rv-empty" style="width:${Math.min(40, Math.max(6, fmt(old).length))}ch" role="img" aria-label="Пустая ячейка: значение удалено (${esc(col.name)})"></span>`
-          : `<span class="rv rv-token">${esc(fmt(nv))}</span>`;
-        return `<td title="${esc(fmt(old))} → ${esc(fmt(nv) || 'пустая ячейка')}"><div class="pair"><span class="rv rv-detected">${esc(fmt(old))}</span><span class="line"><span class="rv-arrow" aria-hidden="true">→</span>${after}</span></div></td>`;
-      }).join('')}</tr>`).join('');
-      table.innerHTML = head + `<tbody>${body}</tbody>`;
-    }
+    preparePreview(curFree,changes);
+    $('legend').classList.toggle('hidden', !changes.size);
+    $('legendCleared').classList.toggle('hidden', ![...changes.values()].some(value=>value===null||value===''));
     const w = [...S.loadNotes, ...warnings];
     // что не вернётся по ключу
     const lost = usedSheets().filter(st => st.mode !== 'free').flatMap(st => st.an.columns.filter(col => A.IRREVERSIBLE.has(st.cols[col.c].method)).map(col => {
@@ -667,6 +850,7 @@
     $('warnings').innerHTML =
       notice('danger', 'triangle-alert', `Возможна утечка данных: ${leaks.length}`, leaks) +
       notice('', 'circle-alert', 'Проверьте перед выгрузкой', w);
+    window.dispatchEvent(new Event('redact-snapshot'));
   }
 
   // ---------- Выгрузка ----------
@@ -682,7 +866,7 @@
 
   // Запись результата: result — из transformBook; opt.keep — листы, которые попадут в файл;
   // opt.clean — что очистить (свойства, примечания, колонтитулы); suffix — окончание имени файла
-  async function writeResult(result, { keep, clean, suffix, external = false }) {
+  async function writeResult(result, { keep, clean, suffix, external = false, revision=generation }) {
     if (S.kind === 'csv') {
       const text = A.gridToCsv(S.grid, result.bySheet[S.sheets[0].name].changes, S.csv.delim, S.csv.decSep, { safe: external });
       download(new Blob([text], { type: 'text/csv;charset=utf-8' }), baseName() + suffix + '.csv');
@@ -710,6 +894,7 @@
     // Excel тогда предлагает «восстановить» книгу. Без своей темы записывается стандартная.
     if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
     const out = await wb.xlsx.writeBuffer();
+    if(revision!==generation) return false;
     download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + suffix + '.xlsx');
   }
 
@@ -718,15 +903,15 @@
     const btn = $('btnDownload');
     btn.disabled = true;
     try {
-      runPreview();
+      ensurePreview();
       if (!S.result.stats.columns && !S.result.stats.freeSheets) { toast('Не удалось обезличить: не выбран метод ни для одного столбца', 6000, 'error'); return; }
-      await writeResult(S.result, {
+      const written=await writeResult(S.result, {
         keep: resultSheets(), suffix: '_redact',
         clean: { meta: $('clearMeta').checked, notes: $('clearNotes').checked, hf: $('clearHF').checked },
       });
+      if(written===false) return;
       toast(`Обезличено ячеек: ${S.result.stats.changed.toLocaleString('ru-RU')}. Файл сохранён в «Загрузки»`);
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить файл: ' + e.message, 7000);
     } finally { btn.disabled = false; }
   });
@@ -737,7 +922,7 @@
   // свойства файла, примечания, колонтитулы и листы без методов удаляются независимо от флажков шага 3.
   $('btnExternal').addEventListener('click', async () => {
     if (!S.an) return;
-    runPreview();
+    ensurePreview();
     if (!S.result.stats.columns && !S.result.stats.freeSheets) { toast('Не удалось обезличить: не выбран метод ни для одного столбца', 6000, 'error'); return; }
     const sheets = usedSheets().filter(st => S.kind !== 'xlsx' || S.wb.getWorksheet(st.name).state === 'visible');
     if (!sheets.length) { toast('Нет видимых листов с выбранными методами. Сделайте нужный лист видимым в Excel.', 7000, 'error'); return; }
@@ -755,12 +940,13 @@
       S.kind === 'xlsx' ? 'Гиперссылки, именованные диапазоны, проверки данных, условное форматирование и определения таблиц удаляются; значения ячеек сохраняются. Картинки и названия листов проверьте отдельно.' : null,
       leaks ? `В предпросмотре есть предупреждения об утечке (${leaks}) — проверьте их до выгрузки.` : null,
     ].filter(Boolean);
+    const revision=generation;
     const ok = await window.RedactUI.confirm({
       title: 'Скачать без ключа для внешней передачи?',
       text: 'Ключа соответствий не будет. Восстановить исходные данные по этому файлу будет нельзя, в том числе вам.',
       items, confirm: 'Да, скачать без ключа', iconName: 'shield-check',
     });
-    if (!ok) return;
+    if (!ok || revision!==generation) return;
     const btn = $('btnExternal');
     btn.disabled = true;
     try {
@@ -768,10 +954,10 @@
       const cfg = { ...config(), seed: once, factor: A.factorFromSeed(A.randomSeed()), shiftDays: A.shiftFromSeed(A.randomSeed()) };
       const cols = new Map(plan.map(p => [p.st, p.columns]));
       const result = computeResult(cfg, sheets, st => cols.get(st), true);
-      await writeResult(result, { keep: sheets, suffix: '_external', external: true, clean: { meta: true, notes: true, hf: true } });
+      const written=await writeResult(result, { keep: sheets, suffix: '_external', external: true, clean: { meta: true, notes: true, hf: true }, revision });
+      if(written===false) return;
       toast(`Файл для внешней передачи сохранён: обезличено ячеек ${result.stats.changed.toLocaleString('ru-RU')}. Ключа нет — данные по нему не восстановить`, 6000);
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить файл: ' + e.message, 7000);
     } finally { btn.disabled = false; }
   });
@@ -781,13 +967,14 @@
   // С паролем — зашифрованный файл .redactkey (AES-256-GCM, ключ из пароля через PBKDF2).
   $('btnKey').addEventListener('click', async () => {
     if (!S.an) return;
+    const keyGeneration=generation;
     const pass = $('keyPass').value, pass2 = $('keyPass2').value;
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
     if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
     const btn = $('btnKey');
     btn.disabled = true;
     try {
-      runPreview();
+      ensurePreview();
       const cfg = config();
       const key = A.buildKeyBook({
         sheets: bookForEngine((S.kind === 'xlsx' ? resultSheets() : S.sheets).filter(st => st.mode !== 'free')), config: cfg, result: S.result,
@@ -803,15 +990,16 @@
       key.seed = cfg.seed;
       if (pass) {
         const env = await A.encryptKey(key, pass);
+        if(keyGeneration!==generation) return;
         download(new Blob([JSON.stringify(env)], { type: 'application/json' }), baseName() + '_KEY.redactkey');
         toast('Ключ сохранён и зашифрован паролем. Без пароля его не открыть — запомните или сохраните пароль отдельно', 6000);
       } else {
         const out = await keyWorkbook(key, cfg).xlsx.writeBuffer();
+        if(keyGeneration!==generation) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + '_KEY.xlsx');
         toast('Ключ соответствий сохранён без пароля. Храните его отдельно от обезличенного файла', 5000);
       }
     } catch (e) {
-      console.error(e);
       toast('Не удалось сохранить ключ: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });
@@ -856,6 +1044,17 @@
   }
 
   // общие помощники для режима восстановления (restore.js)
-  window.RedactUI = { $, icon, esc, fmt, toast, download, store, KEY_SHEET };
+  function exportSnapshot() {
+    if(reading||S.kind!=='xlsx'||!S.result) return null;
+    const included=new Set(resultSheets());
+    return {config:snapshotConfig,sheets:profileSheets().map(({state,worksheet})=>({
+      state,worksheet,
+      changes:S.result.bySheet[state.name]?.changes||new Map(),included:included.has(state)
+    }))};
+  }
+  function profileSheets() {
+    return S.kind==='xlsx'&&S.wb?S.sheets.map(state=>({state,worksheet:S.wb.getWorksheet(state.name)})):[];
+  }
+  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
 })();
 
