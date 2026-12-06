@@ -98,7 +98,8 @@ const SafePlan = (() => {
         if(dateCells.size) transformedDates.set(outputName,dateCells);
         const methods=st.mode==='table'
           ?Object.fromEntries(st.an.columns.map(col=>[col.letter,{...st.cols[col.c]}])):{};
-        records.push({sheet:st.name,outputSheet:outputName,mode:st.mode,methods,original});
+        records.push({sheet:st.name,outputSheet:outputName,mode:st.mode,
+          headerRow:st.mode==='table'?st.an.headerRow:undefined,methods,original});
         retained.push(...groups.values());
       }
     }

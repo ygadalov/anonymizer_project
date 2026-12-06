@@ -46,9 +46,10 @@ const SafeKey = (() => {
       return JSON.stringify({...envelope,wrapped:encode(new Uint8Array(wrapped)),data:encode(new Uint8Array(encrypted))});
     } finally { payload.fill(0); }
   }
+  const isEnvelope = obj => obj?.profile===profile || obj?.profile===legacyProfile;
   async function open(json, exported, password) {
     const obj=JSON.parse(json);
-    if (obj.profile!==profile && obj.profile!==legacyProfile) throw new Error('Неизвестный формат ключа');
+    if (!isEnvelope(obj)) throw new Error('Неизвестный формат ключа');
     const salt=decode(obj.salt,16), wrapIv=decode(obj.wrapIv,12), dataIv=decode(obj.dataIv,12), wrapped=decode(obj.wrapped,48);
     const fileDigest=await digest(exported);
     const wrapping=await passwordKey(password,salt);
@@ -79,6 +80,6 @@ const SafeKey = (() => {
       throw new Error('Совпадение идентификаторов. Повторите экспорт');
     };
   }
-  return {seal,open,pseudonyms};
+  return {seal,open,isEnvelope,pseudonyms};
 })();
 if (typeof module!=='undefined') module.exports=SafeKey;

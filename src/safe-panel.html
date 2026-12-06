@@ -40,8 +40,18 @@
       <summary><span class="label-row"><span>Контрольные слова и значения</span><button class="info-tip" type="button" aria-label="О контрольных словах и значениях"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Укажите данные, которые не должны попасть в файл для ИИ, например название компании, ИНН или дату. Redact ищет их в готовом XLSX. При совпадении скачивание блокируется, а сообщение показывает лист и адрес ячейки.</span></button></span></summary>
       <label class="field"><span class="caption">По одному значению на строку.</span><textarea id="safeSecrets"></textarea></label>
     </details>
-    <div class="keybox-row">
-      <label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label>
+    <div class="keybox-row password-create" data-password="safePassword">
+      <div class="field password-create-field">
+        <label class="caption" for="safePassword">Пароль для нового ключа</label>
+        <div class="password-input password-input-pair">
+          <input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов">
+          <div class="password-tools">
+            <button class="btn icon-only" type="button" data-password-eye aria-controls="safePassword" aria-label="Показать пароль" title="Показать пароль"><svg class="i" aria-hidden="true"><use href="#i-eye"></use></svg></button>
+            <button class="btn icon-only" type="button" data-password-copy aria-label="Скопировать пароль" title="Скопировать пароль" disabled><svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg></button>
+          </div>
+        </div>
+      </div>
+      <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
       <button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button>
     </div>
     <div class="row-controls">

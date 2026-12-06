@@ -258,6 +258,25 @@ td.r, th.r { text-align: right; }
 .keybox p { margin: 0; }
 .keybox-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 var(--space-3); }
 .keybox-row .field { min-width: 220px; }
+.password-input { position: relative; }
+.password-input input { width: 100%; padding-right: 44px; }
+.password-input input::-ms-reveal { display: none; }
+.password-input > .btn { position: absolute; right: 0; top: 0; }
+.password-input .btn {
+  color: color-mix(in srgb, var(--ink-muted) 80%, var(--surface));
+}
+.password-input .btn:hover, .password-input .btn:focus-visible { color: var(--ink-muted); }
+.password-input .btn:focus-visible { outline-offset: -5px; }
+.keybox-row .password-create-field { width: 332px; min-width: 0; max-width: 100%; }
+.password-input-pair input { padding-right: 72px; }
+.password-tools { position: absolute; inset: 0 4px 0 auto; display: flex; align-items: center; }
+.password-tools .btn { width: 32px; height: 36px; }
+.password-clipboard-fallback { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
+.restore-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); }
+.restore-actions:has(> :not(.hidden)) { margin-top: var(--space-4); }
+.restore-actions .keybox-row { margin: 0; }
+.restore-actions #rClearRow { margin-left: auto; }
+#rPairStatus:empty { display: none; }
 input[type=password] {
   font: 400 15px/22px var(--font-sans); color: var(--ink); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-md); height: 40px; padding: 0 var(--space-3);
@@ -273,6 +292,10 @@ input[type=password] {
 .restore-cols .samples, .restore-cols .samples span { max-width: 320px; }
 .restore-cols .c-key { width: 26%; }
 .restore-cols .c-method { min-width: 220px; width: 220px; }
+#rAISheet { min-width: 240px; max-width: 100%; }
+#rAICols .samples span { max-width: 320px; }
+#rAICols .colname { overflow-wrap: anywhere; }
+#rAICols .c-method { min-width: 248px; width: 248px; }
 
 /* ---------- Подвал: подпись Gadalov BI ---------- */
 /* Подпись наследует цвет страницы (opacity .75 задана в её коде) — серый текст в обеих темах */

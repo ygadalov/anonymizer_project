@@ -271,7 +271,7 @@
   function clearSnapshot() {
     snapshot=null;plan=null;invalidate();sync();
     $('safeKeepConfirm').checked=$('safeExcludeConfirm').checked=false;
-    $('safePassword').value='';
+    window.RedactPassword.reset('safePassword');
     show('safeReview',false);
     refreshExportPreview();
     status('');
@@ -479,7 +479,7 @@
       const key=await SafeKey.seal(prepared.recovery,bytes,password);
       RedactLimits.checkFile(new Blob([key]).size);
       if(turn!==revision) return;
-      exported={bytes,key};
+      exported={bytes,key,baseName:ui.baseName()};
       $('safeSave').disabled=$('safeSaveKey').disabled=false;
       status('Проверка пройдена. Скачайте XLSX и отдельный ключ.');
     } catch(error) {
@@ -488,49 +488,10 @@
       if(turn===revision) {preparing=false;sync();}
     }
   };
-  $('safeSave').onclick=()=>exported && download(new Blob([exported.bytes]),'Export.xlsx');
-  $('safeSaveKey').onclick=()=>exported && download(new Blob([exported.key]),'Export.redactkey');
-  async function read(file) {
-    if(!file) throw new Error('Выберите файл');
-    RedactLimits.checkFile(file.size);
-    return file.arrayBuffer();
-  }
-  for(const [zone,input,label] of [['safeReturnDrop','safeReturn','safeReturnName'],['safeKeyDrop','safeKeyFile','safeKeyName']]) {
-    const field=$(input);
-    field.onchange=()=>{
-      if(field.files[0]) $(label).textContent=field.files[0].name;
-      $('safeRestoreStatus').textContent='';
-    };
-    for(const name of ['dragenter','dragover','dragleave','drop']) $(zone).addEventListener(name,e=>{
-      e.preventDefault();
-      $(zone).classList.toggle('over',name==='dragenter'||name==='dragover');
-      if(name==='drop' && e.dataTransfer.files.length===1) {field.files=e.dataTransfer.files;field.onchange();}
-    });
-  }
-  $('safeRestore').onclick=async () => {
-    const msg=$('safeRestoreStatus');
-    const file=$('safeReturn').files[0], keyFile=$('safeKeyFile').files[0], pass=$('safeUnlock').value;
-    try {
-      if(!keyFile) throw new Error();
-      const bytes=await read(file);
-      const keyText=new TextDecoder().decode(await read(keyFile));
-      const recovered=await SafeKey.open(keyText,bytes,pass);
-      const records=SafePlan.recoverySheets(recovered);
-      if(recovered.version===2) await SafeXlsx.verify(new Uint8Array(bytes), {
-        sheets:records.map(record=>({outputName:record.outputSheet,cells:record.original.map(entry=>({
-          address:entry.output,type:entry.publishedType,value:entry.published
-        }))}))
-      });
-      const restored=new ExcelJS.Workbook();
-      for(const record of records) {
-        const sheet=restored.addWorksheet(record.sheet);
-        for(const entry of record.original)
-          sheet.getCell(entry.address).value=entry.type==='date'?new Date(entry.value):entry.value;
-      }
-      const data=await restored.xlsx.writeBuffer();
-      if(file!==$('safeReturn').files[0] || keyFile!==$('safeKeyFile').files[0] || pass!==$('safeUnlock').value) return;
-      download(new Blob([data]),'Restored.xlsx');
-      msg.textContent='Выбранные значения восстановлены.';
-    } catch {msg.textContent='Проверьте пароль, ключ и соответствие файла исходной выгрузке.';}
-  };
+  $('safeSave').onclick=()=>exported && download(
+    new Blob([exported.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
+    exported.baseName+'_redact_AI.xlsx');
+  $('safeSaveKey').onclick=()=>exported && download(
+    new Blob([exported.key],{type:'application/json'}),
+    exported.baseName+'_KEY_AI.redactkey');
 })();

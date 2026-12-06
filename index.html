@@ -387,6 +387,14 @@ table.data tr.total td { font: 500 15px/22px var(--font-sans); }
 }
 .reply-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0 0; }
 
+.ai-export-card {
+  display: flex; gap: var(--space-3); align-items: flex-start;
+  margin-bottom: var(--space-3); padding: var(--space-4) var(--space-6);
+}
+.ai-export-card .i { margin: 0; }
+.ai-export-card h3 { margin: 0 0 var(--space-1); }
+.ai-export-card p { margin: 0; }
+
 /* короткие пункты в две колонки, без карточек: разделитель снизу */
 .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-8); }
 .list li {
@@ -399,7 +407,10 @@ table.data tr.total td { font: 500 15px/22px var(--font-sans); }
   margin-top: var(--space-6); background: var(--surface-sunken); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: var(--space-4) var(--space-6); color: var(--ink-muted);
 }
-.limits b { color: var(--ink); }
+.limits h3, .limits b { color: var(--ink); }
+.limits h3 { margin: 0 0 var(--space-2); }
+.limits ul { margin: 0; padding-left: var(--space-4); }
+.limits li + li { margin-top: var(--space-1); }
 
 /* ---------- Финал ---------- */
 .end {
@@ -669,7 +680,7 @@ table.data th .th-m { display: block; font: 400 12px/16px var(--font-sans); lett
 
 <section class="sec"><div class="wrap">
   <h2>И возвращает обратно</h2>
-  <p class="note">Аналитик или ИИ-сервис вернул ответ, а в нём псевдонимы. Ключ соответствий превращает их обратно
+  <p class="note">Аналитик вернул ответ на внутреннюю выгрузку, а в нём псевдонимы. Ключ соответствий превращает их обратно
     в настоящие названия, в том числе внутри нового текста.</p>
   <div class="flow">
     <div class="tile"><span class="step">1</span><b>Обезличить и скачать ключ</b>
@@ -677,7 +688,7 @@ table.data th .th-m { display: block; font: 400 12px/16px var(--font-sans); lett
     <div class="tile"><span class="step">2</span><b>Отдать файл</b>
       <span>Получатель работает с ним как с обычной таблицей: переставляет столбцы, добавляет свои, пишет выводы.</span></div>
     <div class="tile"><span class="step">3</span><b>Восстановить по ключу</b>
-      <span>Redact сопоставляет столбцы по названиям и возвращает значения. Обезличенный файл восстанавливается один в один.</span></div>
+      <span>Redact сопоставляет столбцы по названиям и возвращает значения из ключа.</span></div>
   </div>
   <div class="reply">
     <span class="caption muted">Вывод аналитика в ответном файле</span>
@@ -689,23 +700,36 @@ table.data th .th-m { display: block; font: 400 12px/16px var(--font-sans); lett
 <section class="sec"><div class="wrap">
   <h2>Не пропускает лишнего</h2>
   <p class="note">Утечка обычно не там, где её ищут: в авторе файла, в примечании к ячейке или в соседнем листе.</p>
+  <article class="tile ai-export-card" aria-labelledby="ai-export-title">
+    <svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+    <div>
+      <h3 class="body-strong" id="ai-export-title">Файл .xlsx для ИИ с усиленной проверкой</h3>
+      <p class="small muted">Redact собирает новый файл .xlsx из выбранных данных. Формулы, скрытые строки и листы,
+        примечания и метаданные исходной книги в него не попадают. Перед скачиванием Redact проверяет готовый файл,
+        а ключ восстановления шифруется паролем и скачивается отдельно.</p>
+    </div>
+  </article>
   <ul class="list">
-    <li><svg class="i" aria-hidden="true"><use href="#i-shield-check"></use></svg><span><b>«Для внешней передачи»</b> — файл без ключа: вернуть данные нельзя никому.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="#i-shield-check"></use></svg><span><b>«Одноразовый экспорт без ключа»</b> создаёт файл без ключа восстановления.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-eraser"></use></svg><span><b>Свойства, примечания, колонтитулы</b> очищаются.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-trash-2"></use></svg><span><b>Лишнее удаляется целиком:</b> листы без обезличивания, разделы и абзацы договора — щелчком или по правилу.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-circle-alert"></use></svg><span><b>Необратимые методы</b> помечаются ещё до выгрузки.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-triangle-alert"></use></svg><span><b>Предупреждение</b>, если настоящее название осталось в необработанном столбце или над таблицей.</span></li>
-    <li><svg class="i" aria-hidden="true"><use href="#i-sigma"></use></svg><span><b>Результаты формул</b> убираются — Excel пересчитает их при открытии.</span></li>
+    <li><svg class="i" aria-hidden="true"><use href="#i-sigma"></use></svg><span><b>Во внутренней выгрузке</b> Excel пересчитывает формулы при открытии файла.</span></li>
   </ul>
 
-  <div class="limits small">
-    <b>Честно про ограничения.</b> Обычная выгрузка — псевдонимизация: по ключу данные возвращаются, поэтому ключ храните
-    отдельно и с паролем, а для полного обезличивания выбирайте «Для внешней передачи». Если получатель знает несколько
-    точных сумм, по ним можно вычислить коэффициент — тогда для сумм подойдёт «Случайное отклонение ±%».
-    <span class="mono-small">.xls</span> сохраняется в <span class="mono-small">.xlsx</span> без шрифтов, заливки и рамок;
-    сводные таблицы и диаграммы могут не сохраниться. В Word адреса, названия без формы организации и имена без отчества
-    добавляются вручную, картинки остаются как есть.
-  </div>
+  <aside class="limits small" aria-labelledby="limits-title">
+    <h3 class="body-strong" id="limits-title">Честно про ограничения</h3>
+    <ul>
+      <li><b>Восстановление файла для ИИ.</b> Понадобятся неизменённая выгрузка Redact и её ключ.</li>
+      <li><b>Масштабирование сумм.</b> Если ИИ сопоставит хотя бы одну известную исходную сумму со строкой выгрузки,
+        он сможет вычислить общий коэффициент и оценить остальные суммы. Для сумм также доступно «Случайное отклонение ±%».</li>
+      <li><b>Старые файлы Excel.</b> При сохранении <span class="mono-small">.xls</span> в <span class="mono-small">.xlsx</span>
+        шрифты, заливка и рамки теряются. Сводные таблицы и диаграммы могут не сохраниться.</li>
+      <li><b>Документы Word.</b> Адреса, названия организаций без указания формы (например, ООО или АО) и имена без отчества
+        добавляйте вручную. Изображения остаются как есть.</li>
+    </ul>
+  </aside>
 </div></section>
 
 <section class="sec"><div class="wrap">

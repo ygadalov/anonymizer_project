@@ -153,8 +153,6 @@
     $('colsTable').tBodies[0].innerHTML = '';
     for (const id of ['rowsInfo', 'settingsInfo', 'previewStats', 'warnings', 'previewTable']) $(id).innerHTML = '';
     $('legend').classList.add('hidden');
-    $('keyPass').value = '';
-    $('keyPass2').value = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
     toast('Готово к новому файлу. Общие параметры сохранены');
   }
@@ -972,6 +970,7 @@
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
     if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
     const btn = $('btnKey');
+    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass && $('keyPass2').value===pass2;
     btn.disabled = true;
     try {
       ensurePreview();
@@ -990,12 +989,12 @@
       key.seed = cfg.seed;
       if (pass) {
         const env = await A.encryptKey(key, pass);
-        if(keyGeneration!==generation) return;
+        if(!stillCurrent()) return;
         download(new Blob([JSON.stringify(env)], { type: 'application/json' }), baseName() + '_KEY.redactkey');
         toast('Ключ сохранён и зашифрован паролем. Без пароля его не открыть — запомните или сохраните пароль отдельно', 6000);
       } else {
         const out = await keyWorkbook(key, cfg).xlsx.writeBuffer();
-        if(keyGeneration!==generation) return;
+        if(!stillCurrent()) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + '_KEY.xlsx');
         toast('Ключ соответствий сохранён без пароля. Храните его отдельно от обезличенного файла', 5000);
       }
@@ -1055,6 +1054,6 @@
   function profileSheets() {
     return S.kind==='xlsx'&&S.wb?S.sheets.map(state=>({state,worksheet:S.wb.getWorksheet(state.name)})):[];
   }
-  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
+  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
 })();
 

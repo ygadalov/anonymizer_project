@@ -9,6 +9,7 @@ password = "local synthetic password"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
     page = browser.new_page(offline=True)
+    page.context.grant_permissions(["clipboard-read","clipboard-write"])
     requests, errors = [], []
     page.on("request", lambda r: requests.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -17,14 +18,34 @@ with sync_playwright() as pw:
     def upload(selector, name, data):
         page.locator(selector).set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=data))
 
-    def saved(selector):
+    def saved(selector, expected_name=None):
         with page.expect_download() as info:
             page.locator(selector).click()
-        return info.value.path().read_bytes()
+        download=info.value
+        if expected_name:
+            assert download.suggested_filename==expected_name
+        return download.path().read_bytes()
 
     def change(selector, value):
         page.locator(selector).fill(str(value))
         page.locator(selector).dispatch_event("change")
+
+    def generate_password(field):
+        controls=page.locator(f'[data-password="{field}"]')
+        password_input=page.locator(f"#{field}")
+        button=controls.get_by_role("button",name="Сгенерировать пароль")
+        previous=password_input.input_value()
+        button.click()
+        generated=password_input.input_value()
+        assert len(generated)==24 and generated!=previous
+        assert password_input.get_attribute("type")=="password"
+        controls.get_by_role("button",name="Показать пароль",exact=True).click()
+        assert password_input.get_attribute("type")=="text"
+        controls.get_by_role("button",name="Скрыть пароль",exact=True).click()
+        controls.get_by_role("button",name="Скопировать пароль",exact=True).click()
+        page.locator("#toast").filter(has_text="Пароль скопирован").wait_for()
+        assert page.evaluate("navigator.clipboard.readText()")==generated
+        return generated
 
     source=page.evaluate("""async () => {
       const w=new ExcelJS.Workbook(), s=w.addWorksheet('Продажи');
@@ -43,7 +64,7 @@ with sync_playwright() as pw:
     }""")
     upload("#file","broken.xlsx",b"broken")
     page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('Не удалось прочитать')")
-    upload("#file","book.xlsx",bytes(source))
+    upload("#file","ДЗ_30.09.2026.xlsx",bytes(source))
     page.locator("#colsTable tr").first.wait_for()
     change("#seed","synthetic fixed test seed")
     change("#factor",0.663)
@@ -59,7 +80,7 @@ with sync_playwright() as pw:
         page.locator('#colsTable tr[data-c="1"] input[data-p="group"]').dispatch_event("change")
 
     profile=saved("#btnSaveProfile")
-    assert all(value not in profile.decode() for value in ["book.xlsx","Продажи","Контрагент","000123","synthetic fixed test seed"])
+    assert all(value not in profile.decode() for value in ["ДЗ_30.09.2026.xlsx","Продажи","Контрагент","000123","synthetic fixed test seed"])
     upload("#profileFile","rules.json",profile)
     page.wait_for_function("document.querySelector('#settingsInfo').textContent.includes('по порядку')")
     assert page.locator("#modeSafe").is_hidden()
@@ -69,8 +90,15 @@ with sync_playwright() as pw:
     assert page.get_by_role("heading",name="Ключ внутреннего файла").is_visible()
     assert page.locator("#btnKey").is_visible()
     assert page.locator("#btnDownload + #btnExternal + #btnPrepareAI").count()==1
-    page.locator("#keyPass").fill(password)
-    page.locator("#keyPass2").fill(password)
+    page.locator("#keyPass").fill("A123456")
+    page.locator("#keyPass2").fill("A123456")
+    page.locator("#btnKey").click()
+    assert "не короче 8 символов" in page.locator("#toast").inner_text()
+    page.locator("#keyPass").fill("A1234567")
+    page.locator("#keyPass2").fill("A1234567")
+    saved("#btnKey","ДЗ_30.09.2026_KEY.redactkey")
+    legacy_password=generate_password("keyPass")
+    assert page.locator("#keyPass2").input_value()==legacy_password
     legacy_key=saved("#btnKey")
 
     ai_button=page.locator("#btnPrepareAI")
@@ -110,7 +138,11 @@ with sync_playwright() as pw:
     page.locator("#safeKeepConfirm").check()
     assert page.locator("#safeBuild").is_disabled()
     page.locator("#safeExcludeConfirm").check()
-    page.locator("#safePassword").fill(password)
+    page.locator("#safePassword").fill("A1234567890123")
+    page.locator("#safeBuild").click()
+    page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('от 15 символов')")
+    assert page.locator("#safeSave").is_disabled()
+    password=generate_password("safePassword")
     page.get_by_text("Контрольные слова и значения",exact=True).click()
     page.locator("#safeSecrets").fill("000123")
     page.locator("#safeBuild").click()
@@ -119,7 +151,8 @@ with sync_playwright() as pw:
     assert page.locator("#safeSave").is_disabled()
     page.locator("#safeSecrets").fill("")
     page.locator("#safeBuild").click()
-    external, key=saved("#safeSave"),saved("#safeSaveKey")
+    external=saved("#safeSave","ДЗ_30.09.2026_redact_AI.xlsx")
+    key=saved("#safeSaveKey","ДЗ_30.09.2026_KEY_AI.redactkey")
     parity=page.evaluate("""async ([inside,outside,key,password])=>{
       const a=new ExcelJS.Workbook(); await a.xlsx.load(Uint8Array.from(inside));
       const bytes=Uint8Array.from(outside), k=await SafeKey.open(key,bytes,password);
@@ -254,10 +287,38 @@ with sync_playwright() as pw:
     assert all(checks),checks
 
     page.locator("#tabRestore").click()
-    upload("#safeReturn","Export.xlsx",external)
-    upload("#safeKeyFile","Export.redactkey",key)
-    page.locator("#safeUnlock").fill(password)
-    restored=saved("#safeRestore")
+    assert page.locator("#rPassRow").is_hidden()
+    upload("#rKey","ДЗ_30.09.2026_KEY_AI.redactkey",key)
+    page.get_by_text("XLSX для ИИ · зашифрован паролем",exact=True).wait_for()
+    assert page.locator("#rPassRow").is_hidden()
+    assert page.locator("#btnRClear").is_visible()
+    upload("#rFile","wrong.csv",b"data\n123")
+    assert "формате .xlsx" in page.locator("#rPairStatus").inner_text()
+    assert page.locator("#rPassRow").is_hidden()
+    upload("#rFile","ДЗ_30.09.2026_redact_AI.xlsx",external)
+    page.locator("#rPass").fill(password)
+    restore_controls=[page.locator(selector).bounding_box() for selector in ("#rPass","#btnUnlock","#btnRClear")]
+    assert len({control["y"] for control in restore_controls})==1
+    desktop_viewport=page.viewport_size
+    page.set_viewport_size({"width":390,"height":800})
+    for selector in ("#rPass","#btnUnlock","#btnRClear"):
+        control=page.locator(selector).bounding_box()
+        assert 0<=control["x"] and control["x"]+control["width"]<=390
+    page.set_viewport_size(desktop_viewport)
+    eye=page.locator("#rPassEye")
+    eye.hover()
+    assert eye.evaluate("el=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
+    page.get_by_role("button",name="Показать пароль",exact=True).click()
+    assert page.locator("#rPass").get_attribute("type")=="text"
+    assert eye.evaluate("el=>getComputedStyle(el).backgroundColor")=="rgba(0, 0, 0, 0)"
+    page.get_by_role("button",name="Скрыть пароль",exact=True).click()
+    assert page.locator("#rPass").get_attribute("type")=="password"
+    page.locator("#btnUnlock").click()
+    page.locator("#rAIResult").wait_for()
+    assert page.locator("#rAIOptions").is_visible()
+    assert page.locator("#rPassRow").is_hidden() and page.locator("#rPass").input_value()==""
+    assert page.locator("#r2").is_hidden() and page.locator("#r3").is_hidden()
+    restored=saved("#rAIDownload")
     checked=page.evaluate("""async raw=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(Uint8Array.from(raw));
       return [w.worksheets.map(s=>s.name),w.worksheets[0].getCell('A3').value,w.worksheets[0].getCell('B3').value,
@@ -265,6 +326,25 @@ with sync_playwright() as pw:
         w.worksheets[0].getCell('H3').value,w.worksheets[0].getCell('A918').value,w.worksheets[0].getCell('A1').value];
     }""",list(restored))
     assert checked==[["Продажи","Поставки"],"ООО «Ромашка»",1000,"2026-01-01T00:00:00.000Z",False,None,"Итого",None],checked
+    columns=page.locator("#rAICols")
+    org_action=columns.get_by_role("combobox",name="Действие для столбца A",exact=True)
+    date_action=columns.get_by_role("combobox",name="Действие для столбца C",exact=True)
+    assert "Контрагент" in columns.locator('tr[data-c="1"] .colname').inner_text()
+    assert org_action.input_value()=="restore"
+    org_action.select_option("keep")
+    date_action.select_option("keep")
+    page.locator("#rAISheet").select_option(label="Поставки")
+    assert org_action.input_value()=="restore"
+    page.locator("#rAISheet").select_option(label="Продажи")
+    assert org_action.input_value()=="keep" and date_action.input_value()=="keep"
+    partial=saved("#rAIDownload")
+    partial_values=page.evaluate("""async raw=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(Uint8Array.from(raw));
+      const [sales,delivery]=w.worksheets;
+      return [sales.getCell('A3').value,sales.getCell('B3').value,sales.getCell('C3').value.toISOString(),
+        sales.getCell('D3').value,sales.getCell('H3').value,sales.getCell('A1').value,delivery.getCell('A2').value];
+    }""",list(partial))
+    assert partial_values==[parity["name"],1000,parity["date"],"000123",None,None,"ООО «Ромашка»"],partial_values
 
     page.evaluate("""() => {
       window.recoveryWrites=0;
@@ -272,11 +352,12 @@ with sync_playwright() as pw:
       ExcelJS.Workbook.prototype.addWorksheet=function(...args){window.recoveryWrites++;return add.apply(this,args);};
     }""")
     def reject_recovery(book, envelope, phrase):
-        upload("#safeReturn","Export.xlsx",book)
-        upload("#safeKeyFile","Export.redactkey",envelope)
-        page.locator("#safeUnlock").fill(phrase)
-        page.locator("#safeRestore").click()
-        page.wait_for_function("document.querySelector('#safeRestoreStatus').textContent.includes('Проверьте')")
+        upload("#rFile","Export.xlsx",book)
+        upload("#rKey","Export.redactkey",envelope)
+        page.locator("#rPass").fill(phrase)
+        page.locator("#btnUnlock").click()
+        page.wait_for_function("document.querySelector('#rPairStatus').textContent.includes('Проверьте')")
+        assert page.locator("#rAIResult").is_hidden() and page.locator("#rAIOptions").is_hidden()
         assert page.evaluate("window.recoveryWrites")==0
 
     reject_recovery(external,key,"wrong password")
@@ -301,10 +382,28 @@ with sync_playwright() as pw:
     # Real v6.3-style encrypted key through the existing restore UI.
     upload("#rFile","internal.xlsx",internal)
     upload("#rKey","old-format.redactkey",legacy_key)
-    page.locator("#rPass").fill(password)
+    page.locator("#rPass").fill(legacy_password)
     page.locator("#rPass").press("Enter")
     legacy_restored=saved("#btnRestore")
     assert legacy_restored.startswith(b"PK")
+    assert page.locator("#rAIResult").is_hidden() and page.locator("#rPassRow").is_hidden()
+    word=page.evaluate("""async value=>{
+      const zip=new JSZip();
+      const xml=document.implementation.createDocument('http://schemas.openxmlformats.org/wordprocessingml/2006/main','w:document');
+      let node=xml.documentElement;
+      for(const name of ['body','p','r','t'])
+        node=node.appendChild(xml.createElementNS(xml.documentElement.namespaceURI,'w:'+name));
+      node.textContent=value;
+      zip.file('word/document.xml',new XMLSerializer().serializeToString(xml));
+      return Array.from(await zip.generateAsync({type:'uint8array'}));
+    }""",parity["name"])
+    upload("#rFile","returned.docx",bytes(word))
+    restored_word=saved("#btnRestore")
+    word_xml=page.evaluate("""async bytes=>{
+      const zip=await JSZip.loadAsync(Uint8Array.from(bytes));
+      return zip.file('word/document.xml').async('string');
+    }""",list(restored_word))
+    assert "Ромашка" in word_xml and parity["name"] not in word_xml
     page.locator("#tabRedact").click()
     paged=page.evaluate("""async()=>{
       const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet('Проверка');

@@ -535,6 +535,25 @@ td.r, th.r { text-align: right; }
 .keybox p { margin: 0; }
 .keybox-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); margin: var(--space-4) 0 var(--space-3); }
 .keybox-row .field { min-width: 220px; }
+.password-input { position: relative; }
+.password-input input { width: 100%; padding-right: 44px; }
+.password-input input::-ms-reveal { display: none; }
+.password-input > .btn { position: absolute; right: 0; top: 0; }
+.password-input .btn {
+  color: color-mix(in srgb, var(--ink-muted) 80%, var(--surface));
+}
+.password-input .btn:hover, .password-input .btn:focus-visible { color: var(--ink-muted); }
+.password-input .btn:focus-visible { outline-offset: -5px; }
+.keybox-row .password-create-field { width: 332px; min-width: 0; max-width: 100%; }
+.password-input-pair input { padding-right: 72px; }
+.password-tools { position: absolute; inset: 0 4px 0 auto; display: flex; align-items: center; }
+.password-tools .btn { width: 32px; height: 36px; }
+.password-clipboard-fallback { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; }
+.restore-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-4); }
+.restore-actions:has(> :not(.hidden)) { margin-top: var(--space-4); }
+.restore-actions .keybox-row { margin: 0; }
+.restore-actions #rClearRow { margin-left: auto; }
+#rPairStatus:empty { display: none; }
 input[type=password] {
   font: 400 15px/22px var(--font-sans); color: var(--ink); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-md); height: 40px; padding: 0 var(--space-3);
@@ -550,6 +569,10 @@ input[type=password] {
 .restore-cols .samples, .restore-cols .samples span { max-width: 320px; }
 .restore-cols .c-key { width: 26%; }
 .restore-cols .c-method { min-width: 220px; width: 220px; }
+#rAISheet { min-width: 240px; max-width: 100%; }
+#rAICols .samples span { max-width: 320px; }
+#rAICols .colname { overflow-wrap: anywhere; }
+#rAICols .c-method { min-width: 248px; width: 248px; }
 
 /* ---------- Подвал: подпись Gadalov BI ---------- */
 /* Подпись наследует цвет страницы (opacity .75 задана в её коде) — серый текст в обеих темах */
@@ -756,6 +779,8 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 <symbol id="i-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
 <symbol id="i-lock-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 9.9-1" /></symbol>
 <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+<symbol id="i-password" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 15v2m-1-1h2m4-1v2m-1-1h2m4-1v2m-1-1h2"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
 <symbol id="i-message-square-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M13 8H7" /><path d="M17 12H7" /></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></symbol>
 <symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /></symbol>
@@ -939,15 +964,22 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
     </div>
     <div class="keybox">
       <h3 class="body-strong keybox-title"><svg class="i i20" aria-hidden="true"><use href="#i-key-round"></use></svg>Ключ внутреннего файла<button class="info-tip" type="button" aria-label="О ключе"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">По ключу можно вернуть исходные данные: в этот файл или в файл, который пришлют в ответ. <b>Храните ключ отдельно от обезличенного файла.</b> С паролем ключ сохраняется зашифрованным файлом .redactkey — без пароля его не открыть. Без пароля — обычной таблицей Excel, которую может открыть любой.</span></button></h3>
-      <div class="keybox-row">
-        <div class="field">
+      <div class="keybox-row password-create" data-password="keyPass" data-repeat="keyPass2">
+        <div class="field password-create-field">
           <label class="caption" for="keyPass">Пароль</label>
-          <input type="password" id="keyPass" autocomplete="new-password" placeholder="Не меньше 8 символов">
+          <div class="password-input password-input-pair">
+            <input type="password" id="keyPass" autocomplete="new-password" placeholder="Не меньше 8 символов">
+            <div class="password-tools">
+              <button class="btn icon-only" type="button" data-password-eye aria-controls="keyPass" aria-label="Показать пароль" title="Показать пароль"><svg class="i" aria-hidden="true"><use href="#i-eye"></use></svg></button>
+              <button class="btn icon-only" type="button" data-password-copy aria-label="Скопировать пароль" title="Скопировать пароль" disabled><svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg></button>
+            </div>
+          </div>
         </div>
         <div class="field">
           <label class="caption" for="keyPass2">Повтор пароля</label>
           <input type="password" id="keyPass2" autocomplete="new-password">
         </div>
+        <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
         <button class="btn caution" id="btnKey"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать ключ</button>
       </div>
     </div>
@@ -994,8 +1026,18 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
       <summary><span class="label-row"><span>Контрольные слова и значения</span><button class="info-tip" type="button" aria-label="О контрольных словах и значениях"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Укажите данные, которые не должны попасть в файл для ИИ, например название компании, ИНН или дату. Redact ищет их в готовом XLSX. При совпадении скачивание блокируется, а сообщение показывает лист и адрес ячейки.</span></button></span></summary>
       <label class="field"><span class="caption">По одному значению на строку.</span><textarea id="safeSecrets"></textarea></label>
     </details>
-    <div class="keybox-row">
-      <label class="field"><span class="caption">Пароль для нового ключа</span><input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов"></label>
+    <div class="keybox-row password-create" data-password="safePassword">
+      <div class="field password-create-field">
+        <label class="caption" for="safePassword">Пароль для нового ключа</label>
+        <div class="password-input password-input-pair">
+          <input id="safePassword" type="password" autocomplete="new-password" placeholder="От 15 символов">
+          <div class="password-tools">
+            <button class="btn icon-only" type="button" data-password-eye aria-controls="safePassword" aria-label="Показать пароль" title="Показать пароль"><svg class="i" aria-hidden="true"><use href="#i-eye"></use></svg></button>
+            <button class="btn icon-only" type="button" data-password-copy aria-label="Скопировать пароль" title="Скопировать пароль" disabled><svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg></button>
+          </div>
+        </div>
+      </div>
+      <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
       <button class="btn primary" id="safeBuild" disabled>Проверить и подготовить файлы</button>
     </div>
     <div class="row-controls">
@@ -1114,20 +1156,11 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
 
   <!-- ===== Режим восстановления ===== -->
   <div id="modeRestore" role="tabpanel" aria-labelledby="tabRestore" class="hidden">
-    <section class="card">
-      <h2 class="h2 step"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Восстановить XLSX для ИИ</h2>
-      <div class="grid2">
-        <label class="drop drop-sm" id="safeReturnDrop"><input id="safeReturn" type="file" accept=".xlsx" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg><span class="body-strong">Исходная выгрузка XLSX</span><span class="small muted" id="safeReturnName">Перетащите файл или нажмите, чтобы выбрать</span></label>
-        <label class="drop drop-sm" id="safeKeyDrop"><input id="safeKeyFile" type="file" accept=".redactkey" hidden><svg class="i drop-icon" aria-hidden="true"><use href="#i-key-round"></use></svg><span class="body-strong">Зашифрованный ключ</span><span class="small muted" id="safeKeyName">Выберите отдельный файл .redactkey</span></label>
-      </div>
-      <div class="keybox-row"><label class="field"><span class="caption">Пароль ключа</span><input id="safeUnlock" type="password" autocomplete="current-password"></label><button class="btn primary" id="safeRestore">Восстановить значения XLSX</button></div>
-      <p class="small" role="status" id="safeRestoreStatus"></p>
-    </section>
     <section class="card" id="r1">
       <h2 class="h2 step"><span class="num">1</span>Файл и ключ</h2>
       <div class="grid2">
         <div>
-          <div class="caption muted label-above">Обезличенный или присланный в ответ файл</div>
+          <div class="caption muted label-above" id="rFileCaption">Файл для восстановления</div>
           <label class="drop drop-sm" id="rDropFile">
             <input type="file" id="rFile" accept=".xlsx,.xlsm,.xls,.csv,.txt,.docx" hidden>
             <svg class="i drop-icon" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>
@@ -1135,6 +1168,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
             <span class="small muted">.xlsx, .xlsm, .xls, .csv или .docx</span>
           </label>
           <div id="rFileInfo" class="small file-info"></div>
+          <p id="rAIFileHint" class="small muted hidden">Выберите исходную выгрузку XLSX, скачанную из Redact. Файл должен совпадать с ней побайтно.</p>
         </div>
         <div>
           <div class="caption muted label-above">Ключ соответствий</div>
@@ -1145,19 +1179,43 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
             <span class="small muted">.redactkey или _KEY.xlsx</span>
           </label>
           <div id="rKeyInfo" class="small file-info"></div>
-          <div class="keybox-row hidden" id="rPassRow">
-            <div class="field">
-              <label class="caption" for="rPass">Пароль ключа</label>
-              <input type="password" id="rPass" autocomplete="current-password">
+          <div class="restore-actions">
+            <div class="keybox-row hidden" id="rPassRow">
+              <div class="field">
+                <label class="caption" for="rPass">Пароль ключа</label>
+                <div class="password-input">
+                  <input type="password" id="rPass" autocomplete="current-password">
+                  <button class="btn icon-only" id="rPassEye" type="button" aria-controls="rPass" aria-label="Показать пароль" title="Показать пароль"><svg class="i" aria-hidden="true"><use href="#i-eye"></use></svg></button>
+                </div>
+              </div>
+              <button class="btn caution" id="btnUnlock"><svg class="i i20" aria-hidden="true"><use href="#i-lock-open"></use></svg>Открыть ключ</button>
             </div>
-            <button class="btn caution" id="btnUnlock"><svg class="i i20" aria-hidden="true"><use href="#i-lock-open"></use></svg>Открыть ключ</button>
+            <div class="hidden" id="rClearRow">
+              <button class="btn danger" id="btnRClear" title="Убрать файл, ключ и предпросмотр, чтобы начать с другим файлом"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
+            </div>
           </div>
         </div>
       </div>
-      <div class="row-controls settings-line hidden" id="rClearRow">
-        <span class="spacer"></span>
-        <button class="btn danger" id="btnRClear" title="Убрать файл, ключ и предпросмотр, чтобы начать с другим файлом"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
+      <p id="rPairStatus" class="small muted" role="status"></p>
+    </section>
+
+    <section class="card hidden" id="rAIOptions" aria-labelledby="rAIOptionsHeading">
+      <h2 class="h2 step" id="rAIOptionsHeading"><span class="num">2</span>Что восстанавливать</h2>
+      <div class="row-controls">
+        <label class="field-inline"><span class="caption">Лист</span><select id="rAISheet"></select></label>
       </div>
+      <div class="table-scroll">
+        <table class="data cols restore-cols" id="rAICols">
+          <thead><tr><th scope="col">Столбец</th><th scope="col">В выгрузке для ИИ</th><th scope="col">В исходном файле</th><th scope="col" class="c-method">Действие</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card hidden" id="rAIResult" aria-labelledby="rAIResultHeading">
+      <h2 class="h2 step" id="rAIResultHeading"><span class="num" id="rAIResultStep">2</span>Результат восстановления XLSX для ИИ</h2>
+      <p class="small muted" id="rAIResultInfo"></p>
+      <button class="btn primary" type="button" id="rAIDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать восстановленный XLSX</button>
     </section>
 
     <section class="card hidden" id="r2">
@@ -4427,8 +4485,6 @@ window.ANON_VERSION = '6.4';
     $('colsTable').tBodies[0].innerHTML = '';
     for (const id of ['rowsInfo', 'settingsInfo', 'previewStats', 'warnings', 'previewTable']) $(id).innerHTML = '';
     $('legend').classList.add('hidden');
-    $('keyPass').value = '';
-    $('keyPass2').value = '';
     window.scrollTo({ top: 0, behavior: 'smooth' });
     toast('Готово к новому файлу. Общие параметры сохранены');
   }
@@ -5246,6 +5302,7 @@ window.ANON_VERSION = '6.4';
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
     if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
     const btn = $('btnKey');
+    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass && $('keyPass2').value===pass2;
     btn.disabled = true;
     try {
       ensurePreview();
@@ -5264,12 +5321,12 @@ window.ANON_VERSION = '6.4';
       key.seed = cfg.seed;
       if (pass) {
         const env = await A.encryptKey(key, pass);
-        if(keyGeneration!==generation) return;
+        if(!stillCurrent()) return;
         download(new Blob([JSON.stringify(env)], { type: 'application/json' }), baseName() + '_KEY.redactkey');
         toast('Ключ сохранён и зашифрован паролем. Без пароля его не открыть — запомните или сохраните пароль отдельно', 6000);
       } else {
         const out = await keyWorkbook(key, cfg).xlsx.writeBuffer();
-        if(keyGeneration!==generation) return;
+        if(!stillCurrent()) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + '_KEY.xlsx');
         toast('Ключ соответствий сохранён без пароля. Храните его отдельно от обезличенного файла', 5000);
       }
@@ -5329,449 +5386,90 @@ window.ANON_VERSION = '6.4';
   function profileSheets() {
     return S.kind==='xlsx'&&S.wb?S.sheets.map(state=>({state,worksheet:S.wb.getWorksheet(state.name)})):[];
   }
-  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
+  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
 })();
 
 </script>
-<script>
-/* Режим «Восстановить по ключу»: обезличенный (или присланный в ответ) файл + ключ → исходные данные. */
-(function () {
-  'use strict';
-  const A = window.Anon;
-  const { $, icon, esc, fmt, toast, download, KEY_SHEET } = window.RedactUI;
+<script>/* Passwords for new spreadsheet keys stay in the form until it is reset. */
+(() => {
+  const { $, toast } = window.RedactUI;
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%&+-_';
+  const resets = new Map();
 
-  const R = {
-    fileName: '', kind: null, buffer: null, wb: null, csv: null,
-    sheetIndex: 0, grid: null, an: null, notes: [],
-    key: null, keyName: '', keyNotes: [], envelope: null, prep: null,
-    actions: {}, result: null,
-    sheetActions: new Map(),   // действия, изменённые вручную, по листам: имя → { headerRow, actions }
-  };
-  const curName = () => R.kind === 'xlsx' && R.wb ? R.wb.worksheets[R.sheetIndex].name : null;
-  // лист есть в ключе — он был обезличен вместе с книгой и восстанавливается полностью
-  const inKey = name => !!(R.prep && name != null && R.prep.keySheets.has(name));
-  // листы, которые обезличивались как «свободные» (по ячейкам)
-  const inFree = name => !!(R.prep && name != null && (R.prep.key.freeSheets || []).includes(name));
-
-  // ---------- Переключение режимов ----------
-  // вкладки по порядку: Таблица Excel · Документ Word · Восстановить по ключу
-  const MODES = [['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
-  function setMode(mode) {
-    for (const [m, tab, panel] of MODES) {
-      $(panel).classList.toggle('hidden', m !== mode);
-      $(tab).setAttribute('aria-selected', String(m === mode));
-    }
+  function generate() {
+    // The alphabet contains 64 characters, so each byte gives an unbiased choice.
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
   }
-  for (const [m, tab] of MODES) $(tab).addEventListener('click', () => setMode(m));
-  $('tabRedact').parentElement.addEventListener('keydown', ev => {
-    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-    const i = MODES.findIndex(([, tab]) => $(tab).getAttribute('aria-selected') === 'true');
-    const next = MODES[(i + (ev.key === 'ArrowRight' ? 1 : MODES.length - 1)) % MODES.length];
-    setMode(next[0]);
-    $(next[1]).focus();
-  });
 
-  // ---------- Загрузка файлов ----------
-  function wireDrop(dropId, inputId, handler) {
-    const drop = $(dropId);
-    ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
-    ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
-    drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) handler(f); });
-    $(inputId).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) handler(f); });
-  }
-  wireDrop('rDropFile', 'rFile', loadData);
-  wireDrop('rDropKey', 'rKey', loadKey);
-
-  const ext = name => (name.split('.').pop() || '').toLowerCase();
-
-  async function loadData(file) {
-    $('rFileInfo').textContent = 'Читаем файл…';
+  function copySelection(value) {
+    const previousFocus = document.activeElement;
+    const field = document.createElement('textarea');
+    field.className = 'password-clipboard-fallback';
+    field.readOnly = true;
+    field.value = value;
+    document.body.append(field);
     try {
-      window.RedactLimits.checkFile(file.size);
-      const buf = await file.arrayBuffer();
-      const e = ext(file.name);
-      const docx = e === 'docx';
-      const xls = !docx && window.RedactXls.isXls(buf, file.name);
-      R.fileName = file.name;
-      R.buffer = buf;
-      R.notes = [];
-      if (docx) {
-        await window.RedactLimits.preflight(buf, JSZip);
-        // документ Word: столбцов нет, восстанавливается весь текст по словарю ключа
-        R.kind = 'docx';
-        R.wb = null; R.grid = null; R.an = null;
-        R.docParts = (await window.RedactDocx.analyzeDocx(await JSZip.loadAsync(buf), { types: {} })).parts;
-      } else if (!xls && (e === 'csv' || e === 'txt')) {
-        R.kind = 'csv';
-        let text = new TextDecoder('utf-8').decode(buf);
-        if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
-        const parsed = A.parseCsv(text);
-        R.wb = null;
-        R.grid = parsed.grid;
-        R.csv = { delim: parsed.delim, decSep: parsed.decSep };
-        $('rSheet').innerHTML = '<option>CSV</option>';
-        $('rSheet').disabled = true;
-      } else {
-        R.kind = 'xlsx';
-        // .xls (Excel 97–2003) сначала преобразуется в .xlsx
-        const conv = xls ? await window.RedactXls.toXlsx(buf) : null;
-        if (conv) R.buffer = conv.buffer;
-        const fixed = await A.repairXlsx(R.buffer, JSZip);
-        if (fixed.changed) R.buffer = fixed.buffer;
-        R.notes = [...(conv ? conv.notes : []), ...fixed.notes];
-        R.wb = new ExcelJS.Workbook();
-        await R.wb.xlsx.load(R.buffer);
-        if (!R.wb.worksheets.length) throw new Error('в книге нет листов');
-        R.sheetActions = new Map();
-        R.sheetIndex = pickSheet();
-        renderSheetOptions();
-        R.grid = A.gridFromWorksheet(R.wb.worksheets[R.sheetIndex]);
-      }
-      $('rClearRow').classList.remove('hidden');
-      $('rFileInfo').innerHTML = `${icon(docx ? 'file-text' : 'file-spreadsheet', 'i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size / 1024).toFixed(0)} КБ</span>`;
-      setup(true);
-    } catch (e) {
-      $('rFileInfo').textContent = '';
-      toast('Не удалось прочитать файл: ' + e.message, 7000, 'error');
-    }
-  }
-  // первый лист из ключа, если он есть в файле; иначе самый большой
-  function pickSheet() {
-    const wss = R.wb.worksheets;
-    const names = R.key ? (R.key.sheets || []).map(x => x.name).concat(R.key.sheet ? [R.key.sheet] : []) : [];
-    for (const n of names) {
-      const i = wss.findIndex(ws => ws.name === n);
-      if (i >= 0) return i;
-    }
-    let best = 0;
-    wss.forEach((ws, i) => { if (ws.rowCount * ws.columnCount > wss[best].rowCount * wss[best].columnCount) best = i; });
-    return best;
-  }
-
-  async function loadKey(file) {
-    $('rKeyInfo').textContent = 'Читаем ключ…';
-    $('rPassRow').classList.add('hidden');
-    R.envelope = null;
-    try {
-      window.RedactLimits.checkFile(file.size);
-      const e = ext(file.name);
-      R.keyName = file.name;
-      R.keyNotes = [];
-      if (e === 'xlsx') {
-        const wb = new ExcelJS.Workbook();
-        const buffer = await file.arrayBuffer();
-        await window.RedactLimits.preflight(buffer, JSZip);
-        await wb.xlsx.load(buffer);
-        const ks = wb.worksheets.find(ws => ws.name === KEY_SHEET);
-        if (ks) {
-          const parts = [];
-          for (let r = 2; r <= ks.rowCount; r++) { const v = ks.getCell(r, 1).value; if (v) parts.push(String(v)); }
-          setKey(JSON.parse(parts.join('')));
-        } else {
-          // ключ версии до 2.1: только таблица соответствий и параметры
-          const map = wb.getWorksheet('Соответствия'), par = wb.getWorksheet('Параметры');
-          if (!map || !par) throw new Error('в файле нет листов «Соответствия» и «Параметры» — это не ключ Redact');
-          const rows = (ws, n) => { const out = []; ws.eachRow((row, r) => { if (r > 1) out.push(Array.from({ length: n }, (_, i) => row.getCell(i + 1).value)); }); return out; };
-          R.keyNotes.push('Ключ сохранён версией до 2.1: названия и коды вернутся, но номера внутри текста не восстанавливаются, а суммы делятся на коэффициент с точностью до копейки.');
-          setKey(A.legacyKeyFromRows(rows(map, 5), rows(par, 2)));
-        }
-      } else {
-        const obj = JSON.parse(await file.text());
-        if (obj && obj.kind === 'redact-key-encrypted') {
-          R.envelope = obj;
-          R.key = null; R.prep = null;
-          $('rKeyInfo').innerHTML = `${icon('lock', 'i i20')}<b>${esc(file.name)}</b><span class="muted">зашифрован паролем</span>`;
-          $('rPassRow').classList.remove('hidden');
-          $('rClearRow').classList.remove('hidden');
-          $('rPass').value = '';
-          $('rPass').focus();
-          return;
-        }
-        if (!obj || obj.kind !== 'redact-key') throw new Error('это не ключ Redact');
-        setKey(obj);
-      }
-    } catch (e) {
-      $('rKeyInfo').textContent = '';
-      toast('Не удалось прочитать ключ: ' + e.message, 7000, 'error');
+      field.select();
+      return document.execCommand('copy');
+    } finally {
+      field.value = '';
+      field.remove();
+      previousFocus?.focus({ preventScroll: true });
     }
   }
 
-  // ---------- Очистить ----------
-  function clearRestore() {
-    Object.assign(R, {
-      fileName: '', kind: null, buffer: null, wb: null, csv: null, sheetIndex: 0, grid: null, an: null, notes: [],
-      key: null, keyName: '', keyNotes: [], envelope: null, prep: null, actions: {}, result: null,
-      sheetActions: new Map(), docParts: null,
+  async function copyPassword(value) {
+    if(navigator.clipboard?.writeText) {
+      try { await navigator.clipboard.writeText(value); return true; }
+      catch { /* Local HTML can use the selection-based copy path. */ }
+    }
+    try { return copySelection(value); }
+    catch { return false; }
+  }
+
+  for(const controls of document.querySelectorAll('.password-create')) {
+    const input = $(controls.dataset.password);
+    const repeat = controls.dataset.repeat ? $(controls.dataset.repeat) : null;
+    const eye = controls.querySelector('[data-password-eye]');
+    const copy = controls.querySelector('[data-password-copy]');
+    const paint = () => { copy.disabled = !input.value; };
+    const reveal = visible => {
+      const label = visible ? 'Скрыть пароль' : 'Показать пароль';
+      input.type = visible ? 'text' : 'password';
+      eye.setAttribute('aria-label', label);
+      eye.title = label;
+      eye.querySelector('use').setAttribute('href', visible ? '#i-eye-off' : '#i-eye');
+    };
+
+    input.addEventListener('input', paint);
+    input.addEventListener('change', paint);
+    eye.addEventListener('click', () => reveal(input.type === 'password'));
+    copy.addEventListener('click', async () => {
+      if(!input.value) return;
+      if(await copyPassword(input.value)) toast('Пароль скопирован', 2000);
+      else toast('Не удалось скопировать пароль. Покажите его и скопируйте вручную.', 6000, 'error');
     });
-    ['r2', 'r3', 'rPassRow', 'rClearRow'].forEach(id => $(id).classList.add('hidden'));
-    for (const id of ['rFileInfo', 'rKeyInfo', 'rRowsInfo', 'rStats', 'rPreview', 'rWarnings', 'rSheet']) $(id).innerHTML = '';
-    $('rColsTable').tBodies[0].innerHTML = '';
-    $('rPass').value = '';
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    toast('Готово к новому файлу и ключу');
-  }
-  $('btnRClear').addEventListener('click', async () => {
-    const ok = await window.RedactUI.confirm({
-      title: 'Очистить и начать заново?',
-      text: 'Будут убраны выбранный файл, ключ соответствий и предпросмотр. Сами файлы на компьютере не затрагиваются.',
-      confirm: 'Да, очистить',
+    controls.querySelector('[data-password-generate]').addEventListener('click', () => {
+      let password;
+      try { password = generate(); }
+      catch { toast('Не удалось сгенерировать пароль. Введите его вручную.', 6000, 'error'); return; }
+      reveal(false);
+      input.value = password;
+      if(repeat) repeat.value = password;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    if (ok) clearRestore();
-  });
-
-  async function unlock() {
-    if (!R.envelope) return;
-    const btn = $('btnUnlock');
-    btn.disabled = true;
-    try {
-      const key = await A.decryptKey(R.envelope, $('rPass').value);
-      $('rPassRow').classList.add('hidden');
-      $('rPass').value = '';
-      setKey(key);
-    } catch (e) {
-      toast('Не удалось открыть ключ: ' + e.message, 6000, 'error');
-    } finally { btn.disabled = false; }
+    resets.set(input.id, () => {
+      input.value = '';
+      if(repeat) repeat.value = '';
+      reveal(false);
+      paint();
+    });
+    paint();
   }
-  $('btnUnlock').addEventListener('click', unlock);
-  $('rPass').addEventListener('keydown', ev => { if (ev.key === 'Enter') unlock(); });
-
-  function setKey(key) {
-    $('rClearRow').classList.remove('hidden');
-    R.key = key;
-    R.prep = A.prepareRestore(key);
-    R.sheetActions = new Map(); // действия по умолчанию зависят от ключа
-    const pairs = (key.dictionaries || []).reduce((n, d) => n + d.pairs.length, 0);
-    const locked = !!R.envelope;
-    $('rKeyInfo').innerHTML = `${icon(locked ? 'lock-open' : 'key-round', 'i i20')}<b>${esc(R.keyName)}</b>` +
-      `<span class="muted">${key.sourceFile ? `для «${esc(key.sourceFile)}» · ` : ''}замен в ключе: ${pairs.toLocaleString('ru-RU')} · коэффициент ${esc(key.factor)} · сдвиг дат ${esc(key.shiftDays)} дн.</span>`;
-    R.envelope = null;
-    // если файл уже загружен, а лист из ключа другой — переключаемся на лист из ключа
-    if (R.kind === 'xlsx' && R.wb) {
-      const i = pickSheet();
-      if (i !== R.sheetIndex) { R.sheetIndex = i; $('rSheet').value = String(i); R.grid = A.gridFromWorksheet(R.wb.worksheets[i]); }
-    }
-    setup(true);
-  }
-
-  // ---------- Структура ----------
-  function renderSheetOptions() {
-    if (R.kind !== 'xlsx' || !R.wb) { $('rSheet').innerHTML = '<option>CSV</option>'; $('rSheet').disabled = true; return; }
-    $('rSheet').innerHTML = R.wb.worksheets.map((ws, i) =>
-      `<option value="${i}">${esc(ws.name)}${R.prep ? (inKey(ws.name) ? ' · из ключа' : ' · нет в ключе') : ''}</option>`).join('');
-    $('rSheet').value = String(R.sheetIndex);
-    $('rSheet').disabled = R.wb.worksheets.length < 2;
-  }
-  $('rSheet').addEventListener('change', () => {
-    R.sheetIndex = +$('rSheet').value;
-    R.grid = A.gridFromWorksheet(R.wb.worksheets[R.sheetIndex]);
-    setup(true);
-  });
-  $('rHeaderRow').addEventListener('change', () => {
-    const v = Math.max(1, Math.min(R.grid.maxRow, parseInt($('rHeaderRow').value, 10) || 1));
-    $('rHeaderRow').value = v;
-    setup(false, v);
-  });
-  $('rOtherSheets').addEventListener('change', preview);
-
-  // ---------- Документ Word ----------
-  // словарь «замена → исходное» из ключа (документа или таблицы): псевдонимы, коды, ФИО с инициалами
-  const backMap = () => new Map([...R.prep.global, ...(R.prep.names || [])]);
-  function setupDoc() {
-    if (!R.docParts || !R.prep) { ['r2', 'r3'].forEach(id => $(id).classList.add('hidden')); return; }
-    $('r2').classList.add('hidden');
-    $('r3').classList.remove('hidden');
-    const back = backMap();
-    const finder = window.RedactDocx.dictFinder(back);
-    let n = 0;
-    for (const p of R.docParts) for (const sg of p.segs) n += finder(sg.text).length;
-    $('rStats').textContent = n
-      ? `Будет восстановлено вхождений: ${n.toLocaleString('ru-RU')} — в тексте, таблицах, колонтитулах и сносках документа`
-      : 'В документе не найдено значений из ключа. Проверьте, что ключ от этого документа или от таблицы, по которой он написан.';
-    const paras = window.RedactDocx.previewParagraphs(R.docParts, back, 30);
-    $('rPreview').innerHTML = paras.length ? '<tbody>' + paras.map(p => `<tr><td class="doc-cell">${p.pieces.map(x => x.text !== undefined ? esc(x.text)
-      : `<span class="pair-inline" title="${esc(x.orig)} → ${esc(x.repl)}"><span class="rv rv-token">${esc(x.orig)}</span><span class="rv-arrow" aria-hidden="true">→</span><span class="rv rv-original">${esc(x.repl)}</span></span>`).join('')}</td></tr>`).join('') + '</tbody>' : '';
-    const info = [...R.keyNotes];
-    if (R.key && !R.key.document) info.push('Ключ от таблицы: в документе вернутся названия, коды и ФИО из неё. Суммы и даты в тексте документа по такому ключу не меняются.');
-    $('rWarnings').innerHTML = info.length ? `<div class="notice"><div class="notice-title">${icon('circle-alert', 'i i20')}Проверьте перед выгрузкой</div><ul>${info.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
-  }
-
-  function setup(autoHeader, headerRow) {
-    if (R.kind === 'docx') { setupDoc(); return; }
-    if (!R.grid || !R.prep) {
-      ['r2', 'r3'].forEach(id => $(id).classList.add('hidden'));
-      return;
-    }
-    const name = curName();
-    const kept = R.sheetActions.get(name);
-    // свободный лист (обезличивался по ячейкам): все строки — данные, действие одно на весь лист
-    if (inFree(name)) {
-      $('rHeaderRow').value = 1;
-      R.an = A.analyze(R.grid, 0);
-      R.actions = {};
-      for (const col of R.an.columns) R.actions[col.c] = 'free';
-      renderSheetOptions();
-      $('rRowsInfo').textContent = `Свободный лист: обезличивался по ячейкам — вернутся названия, ФИО, номера, суммы и даты на всём листе`;
-      renderCols();
-      ['r2', 'r3'].forEach(id => $(id).classList.remove('hidden'));
-      preview();
-      return;
-    }
-    const hr = autoHeader ? (kept ? kept.headerRow : A.detectHeaderRow(R.grid)) : headerRow;
-    $('rHeaderRow').value = hr;
-    R.an = A.analyze(R.grid, hr);
-    if (kept && kept.headerRow === hr) R.actions = kept.actions;
-    else {
-      R.actions = {};
-      for (const col of R.an.columns) R.actions[col.c] = A.defaultRestoreAction(R.prep, col, name);
-      R.sheetActions.set(name, { headerRow: hr, actions: R.actions });
-    }
-    renderSheetOptions();
-    const known = R.an.columns.filter(col => A.matchKeyColumn(R.prep, col, name)).length;
-    $('rRowsInfo').textContent = `Строк: ${R.an.dataRows.length} · столбцов: ${R.an.columns.length}, из них из исходного файла: ${known}`;
-    renderCols();
-    ['r2', 'r3'].forEach(id => $(id).classList.remove('hidden'));
-    preview();
-  }
-
-  const methodLabel = m => {
-    for (const list of Object.values(A.METHODS)) for (const [k, n] of list) if (k === m) return n;
-    return m;
-  };
-
-  function renderCols() {
-    $('rColsTable').tBodies[0].innerHTML = R.an.columns.map(col => {
-      const kc = A.matchKeyColumn(R.prep, col, curName());
-      const inKey = !kc ? '<span class="muted">нет — новый столбец</span>'
-        : kc.method === 'keep' ? '<span class="muted">не обезличивался</span>'
-        : `${esc(methodLabel(kc.method))}${A.REVERSE_OF[kc.method] ? '' : ' <span class="text-danger">· необратимо</span>'}`;
-      const action = R.actions[col.c];
-      const opts = A.RESTORE_ACTIONS.map(([k, n]) => `<option value="${k}" title="${esc(A.RESTORE_HINTS[k])}"${k === action ? ' selected' : ''}>${n}</option>`).join('');
-      const samples = col.samples.map(v => `<span title="${esc(fmt(v))}">${esc(fmt(v))}</span>`).join('');
-      return `<tr data-c="${col.c}" class="${action !== 'keep' ? 'active' : ''}">
-        <td class="colname"><b>${col.letter}</b>${esc(col.name)}</td>
-        <td class="samples">${samples}</td>
-        <td class="small">${inKey}</td>
-        <td><select data-k="action" title="${esc(A.RESTORE_HINTS[action])}">${opts}</select></td>
-      </tr>`;
-    }).join('');
-  }
-  $('rColsTable').addEventListener('change', ev => {
-    const tr = ev.target.closest('tr[data-c]');
-    if (!tr || ev.target.dataset.k !== 'action') return;
-    R.actions[+tr.dataset.c] = ev.target.value;
-    tr.classList.toggle('active', ev.target.value !== 'keep');
-    ev.target.title = A.RESTORE_HINTS[ev.target.value];
-    preview();
-  });
-
-  // ---------- Предпросмотр ----------
-  function preview() {
-    if (!R.an || !R.prep) return;
-    R.result = A.restoreTransform(R.grid, R.an, R.prep, R.actions, curName());
-    const { changes, stats, leftovers } = R.result;
-    $('rStats').textContent = stats.restored
-      ? `Будет восстановлено значений: ${stats.restored.toLocaleString('ru-RU')} в ${stats.columns} ${A.plural(stats.columns, 'столбце', 'столбцах', 'столбцах')}` +
-        (R.kind === 'xlsx' && R.wb.worksheets.length > 1 ? ` на листе «${curName()}»` : '')
-      : 'В файле не найдено значений из ключа. Проверьте, что ключ от этого файла и строка заголовков выбрана верно.';
-    const active = R.an.columns.filter(col => R.result.perColumn.some(p => p.col.c === col.c && p.restored));
-    const rows = R.an.dataRows.filter(r => active.some(col => changes.has(r + ':' + col.c))).slice(0, 15);
-    $('rPreview').innerHTML = active.length ? `<thead><tr><th class="r">Строка</th>${active.map(col => `<th>${esc(col.letter)} · ${esc(col.name)}</th>`).join('')}</tr></thead><tbody>` +
-      rows.map(r => `<tr><td class="r rownum">${r}</td>${active.map(col => {
-        const cell = R.grid.rows[r][col.c];
-        const old = cell && !cell.slave ? cell.v : null;
-        const k = r + ':' + col.c;
-        if (!changes.has(k)) return `<td>${old === null ? '' : `<span class="rv rv-original">${esc(fmt(old))}</span>`}</td>`;
-        const nv = changes.get(k);
-        return `<td title="${esc(fmt(old))} → ${esc(fmt(nv))}"><div class="pair"><span class="rv rv-token">${esc(fmt(old))}</span><span class="line"><span class="rv-arrow" aria-hidden="true">→</span><span class="rv rv-original">${esc(fmt(nv))}</span></span></div></td>`;
-      }).join('')}</tr>`).join('') + '</tbody>' : '';
-
-    const danger = [], info = [...R.notes, ...R.keyNotes];
-    if (leftovers.length) {
-      const ex = [...new Set(leftovers.map(x => x.text))].slice(0, 5).map(t => `«${t}»`).join(', ');
-      danger.push(`Не найдено в ключе: ${leftovers.length} ${A.plural(leftovers.length, 'значение', 'значения', 'значений')} (${ex}). Возможно, файл обезличен другим ключом или значения добавлены вручную.`);
-    }
-    const irreversible = R.an.columns.map(col => A.matchKeyColumn(R.prep, col, curName())).filter(kc => kc && kc.method !== 'keep' && !A.REVERSE_OF[kc.method]);
-    if (irreversible.length) info.push(`Необратимые методы: ${irreversible.map(kc => `«${kc.name}» — ${methodLabel(kc.method).toLowerCase()}`).join('; ')}. Эти значения не восстановить.`);
-    if (R.prep.ambiguous) info.push(`Замен, которые совпали в разных группах: ${R.prep.ambiguous}. Внутри текста они не заменяются; в своих столбцах восстанавливаются по группе столбца.`);
-    if (R.kind === 'xlsx' && R.wb.worksheets.length > 1) {
-      const others = R.wb.worksheets.filter((_, i) => i !== R.sheetIndex);
-      const fromKey = others.filter(ws => inKey(ws.name) || inFree(ws.name)).map(ws => `«${ws.name}»`);
-      const rest = others.filter(ws => !inKey(ws.name) && !inFree(ws.name)).map(ws => `«${ws.name}»`);
-      if (fromKey.length) info.push(fromKey.length > 1
-        ? `Листы ${fromKey.join(', ')} из ключа тоже будут восстановлены полностью — названия, коды, суммы и даты. Чтобы проверить или изменить действия, выберите лист в списке «Лист».`
-        : `Лист ${fromKey[0]} из ключа тоже будет восстановлен полностью — названия, коды, суммы и даты. Чтобы проверить или изменить действия, выберите его в списке «Лист».`);
-      if (rest.length) info.push($('rOtherSheets').checked
-        ? `На ${rest.length > 1 ? 'листах' : 'листе'} ${rest.join(', ')} (нет в ключе) будут возвращены названия и коды. Числа и даты там не меняются.`
-        : `${rest.length > 1 ? 'Листы' : 'Лист'} ${rest.join(', ')} (нет в ключе) останутся без изменений.`);
-    }
-    const notice = (cls, ic, title, items) => items.length
-      ? `<div class="notice ${cls}"><div class="notice-title">${icon(ic, 'i i20')}${title}</div><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
-    $('rWarnings').innerHTML = notice('danger', 'triangle-alert', 'Восстановлено не всё', danger) + notice('', 'circle-alert', 'Проверьте перед выгрузкой', info);
-  }
-
-  // ---------- Выгрузка ----------
-  $('btnRestore').addEventListener('click', async () => {
-    if (R.kind === 'docx' && R.prep && R.docParts) {
-      const btn = $('btnRestore');
-      btn.disabled = true;
-      try {
-        const zip = await JSZip.loadAsync(R.buffer);
-        const { restored } = await window.RedactDocx.restoreDocx(zip, backMap());
-        const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        download(blob, R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored.docx');
-        toast(`Восстановлено вхождений: ${restored.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
-      } catch (e) {
-        toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
-      } finally { btn.disabled = false; }
-      return;
-    }
-    if (!R.an || !R.prep) return;
-    const btn = $('btnRestore');
-    btn.disabled = true;
-    try {
-      preview();
-      const base = R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored';
-      let total = R.result.stats.restored;
-      if (R.kind === 'csv') {
-        download(new Blob([A.gridToCsv(R.grid, R.result.changes, R.csv.delim, R.csv.decSep)], { type: 'text/csv;charset=utf-8' }), base + '.csv');
-      } else {
-        const wb = new ExcelJS.Workbook();
-        await wb.xlsx.load(R.buffer);
-        wb.worksheets.forEach((ws, i) => {
-          if (i === R.sheetIndex) { A.applyToWorksheet(ws, R.result.changes); return; }
-          const g = A.gridFromWorksheet(ws);
-          let an, acts = {};
-          if (inFree(ws.name)) {
-            an = A.analyze(g, 0);
-            for (const col of an.columns) acts[col.c] = 'free';
-          } else if (inKey(ws.name)) {
-            // лист из ключа — полностью, с действиями, выбранными для него (или по умолчанию)
-            const kept = R.sheetActions.get(ws.name);
-            an = A.analyze(g, kept ? kept.headerRow : A.detectHeaderRow(g));
-            if (kept) acts = kept.actions;
-            else for (const col of an.columns) acts[col.c] = A.defaultRestoreAction(R.prep, col, ws.name);
-          } else {
-            if (!$('rOtherSheets').checked) return;
-            // лист не из ключа — только названия и коды (числа и даты там могут быть уже своими)
-            an = A.analyze(g, 0);
-            for (const col of an.columns) acts[col.c] = 'text';
-          }
-          const res = A.restoreTransform(g, an, R.prep, acts, ws.name);
-          A.applyToWorksheet(ws, res.changes);
-          total += res.stats.restored;
-        });
-        wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
-        if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
-        const out = await wb.xlsx.writeBuffer();
-        download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
-      }
-      toast(`Восстановлено значений: ${total.toLocaleString('ru-RU')}. Файл сохранён в «Загрузки»`);
-    } catch (e) {
-      toast('Не удалось сохранить файл: ' + e.message, 7000, 'error');
-    } finally { btn.disabled = false; }
-  });
+  window.RedactPassword = { reset: id => resets.get(id)?.() };
+  window.addEventListener('redact-file-reset', () => window.RedactPassword.reset('keyPass'));
 })();
-
 </script>
 <script>/* Encrypted recovery file for the values-only XLSX export. */
 const SafeKey = (() => {
@@ -5821,9 +5519,10 @@ const SafeKey = (() => {
       return JSON.stringify({...envelope,wrapped:encode(new Uint8Array(wrapped)),data:encode(new Uint8Array(encrypted))});
     } finally { payload.fill(0); }
   }
+  const isEnvelope = obj => obj?.profile===profile || obj?.profile===legacyProfile;
   async function open(json, exported, password) {
     const obj=JSON.parse(json);
-    if (obj.profile!==profile && obj.profile!==legacyProfile) throw new Error('Неизвестный формат ключа');
+    if (!isEnvelope(obj)) throw new Error('Неизвестный формат ключа');
     const salt=decode(obj.salt,16), wrapIv=decode(obj.wrapIv,12), dataIv=decode(obj.dataIv,12), wrapped=decode(obj.wrapped,48);
     const fileDigest=await digest(exported);
     const wrapping=await passwordKey(password,salt);
@@ -5854,7 +5553,7 @@ const SafeKey = (() => {
       throw new Error('Совпадение идентификаторов. Повторите экспорт');
     };
   }
-  return {seal,open,pseudonyms};
+  return {seal,open,isEnvelope,pseudonyms};
 })();
 if (typeof module!=='undefined') module.exports=SafeKey;
 </script>
@@ -6127,7 +5826,8 @@ const SafePlan = (() => {
         if(dateCells.size) transformedDates.set(outputName,dateCells);
         const methods=st.mode==='table'
           ?Object.fromEntries(st.an.columns.map(col=>[col.letter,{...st.cols[col.c]}])):{};
-        records.push({sheet:st.name,outputSheet:outputName,mode:st.mode,methods,original});
+        records.push({sheet:st.name,outputSheet:outputName,mode:st.mode,
+          headerRow:st.mode==='table'?st.an.headerRow:undefined,methods,original});
         retained.push(...groups.values());
       }
     }
@@ -6158,6 +5858,657 @@ const SafePlan = (() => {
   }
   return {build,parseRange,position,recoverySheets};
 })();
+</script>
+<script>
+/* Режим «Восстановить по ключу»: обезличенный (или присланный в ответ) файл + ключ → исходные данные. */
+(function () {
+  'use strict';
+  const A = window.Anon;
+  const { $, icon, esc, fmt, toast, download, KEY_SHEET } = window.RedactUI;
+
+  const R = {
+    fileName: '', kind: null, buffer: null, wb: null, csv: null,
+    sheetIndex: 0, grid: null, an: null, notes: [],
+    key: null, keyName: '', keyNotes: [], prep: null,
+    actions: {}, result: null,
+    sheetActions: new Map(),   // действия, изменённые вручную, по листам: имя → { headerRow, actions }
+  };
+  let selectedFile, selectedKey, loadedFile, aiRestore;
+  let pairRevision=0, keyRevision=0;
+  const pairStatus = text => { $('rPairStatus').textContent = text; };
+  const curName = () => R.kind === 'xlsx' && R.wb ? R.wb.worksheets[R.sheetIndex].name : null;
+  // лист есть в ключе — он был обезличен вместе с книгой и восстанавливается полностью
+  const inKey = name => !!(R.prep && name != null && R.prep.keySheets.has(name));
+  // листы, которые обезличивались как «свободные» (по ячейкам)
+  const inFree = name => !!(R.prep && name != null && (R.prep.key.freeSheets || []).includes(name));
+
+  // ---------- Переключение режимов ----------
+  // вкладки по порядку: Таблица Excel · Документ Word · Восстановить по ключу
+  const MODES = [['redact', 'tabRedact', 'modeRedact'], ['doc', 'tabDoc', 'modeDoc'], ['restore', 'tabRestore', 'modeRestore']];
+  function setMode(mode) {
+    if(mode!=='restore') showPassword(false);
+    for (const [m, tab, panel] of MODES) {
+      $(panel).classList.toggle('hidden', m !== mode);
+      $(tab).setAttribute('aria-selected', String(m === mode));
+    }
+  }
+  for (const [m, tab] of MODES) $(tab).addEventListener('click', () => setMode(m));
+  $('tabRedact').parentElement.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    const i = MODES.findIndex(([, tab]) => $(tab).getAttribute('aria-selected') === 'true');
+    const next = MODES[(i + (ev.key === 'ArrowRight' ? 1 : MODES.length - 1)) % MODES.length];
+    setMode(next[0]);
+    $(next[1]).focus();
+  });
+
+  // ---------- Загрузка файлов ----------
+  function wireDrop(dropId, inputId, handler) {
+    const drop = $(dropId);
+    ['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) handler(f); });
+    $(inputId).addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) handler(f); });
+  }
+  wireDrop('rDropFile', 'rFile', loadData);
+  wireDrop('rDropKey', 'rKey', loadKey);
+
+  const ext = name => (name.split('.').pop() || '').toLowerCase();
+
+  function showPassword(visible) {
+    const label=visible?'Скрыть пароль':'Показать пароль';
+    $('rPass').type=visible?'text':'password';
+    $('rPassEye').setAttribute('aria-label',label);
+    $('rPassEye').title=label;
+    $('rPassEye').querySelector('use').setAttribute('href',visible?'#i-eye-off':'#i-eye');
+  }
+  $('rPassEye').addEventListener('click',()=>showPassword($('rPass').type==='password'));
+
+  function resetPair() {
+    pairRevision++;
+    aiRestore=null;
+    $('rAIOptions').inert=false;
+    $('rAIDownload').disabled=false;
+    $('rPass').value='';
+    showPassword(false);
+    $('btnUnlock').disabled=false;
+    $('btnRestore').disabled=false;
+    ['rPassRow','rAIOptions','rAIResult','r2','r3'].forEach(id=>$(id).classList.add('hidden'));
+    for(const id of ['rPreview','rWarnings','rStats','rAISheet','rAIResultInfo']) $(id).replaceChildren();
+    $('rColsTable').tBodies[0].replaceChildren();
+    $('rAICols').tBodies[0].replaceChildren();
+    pairStatus('');
+  }
+
+  function syncPair() {
+    const ai=selectedKey?.kind==='ai';
+    $('rAIFileHint').classList.toggle('hidden',!ai);
+    $('rFileCaption').textContent=ai?'Выгрузка XLSX для ИИ':'Файл для восстановления';
+    $('rClearRow').classList.toggle('hidden',!selectedFile&&!selectedKey);
+    const mismatched=ai && selectedFile && ext(selectedFile.name)!=='xlsx';
+    const encrypted=selectedKey && (ai?!aiRestore:!R.prep);
+    $('rPassRow').classList.toggle('hidden',!selectedFile||!encrypted||mismatched);
+    if(mismatched) { pairStatus('Для этого ключа выберите выгрузку в формате .xlsx.');return; }
+    if(!selectedFile||!selectedKey||ai||!R.prep) return;
+    if(loadedFile===selectedFile) setup(true);
+    else prepareInternal(selectedFile,pairRevision);
+  }
+
+  function loadData(file) {
+    resetPair();
+    selectedFile=loadedFile=null;
+    Object.assign(R,{kind:null,buffer:null,wb:null,grid:null,an:null,docParts:null,notes:[],result:null});
+    $('rFileInfo').textContent='';
+    try {
+      window.RedactLimits.checkFile(file.size);
+      selectedFile=file;
+      $('rFileInfo').innerHTML = `${icon(ext(file.name)==='docx'?'file-text':'file-spreadsheet','i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size/1024).toFixed(0)} КБ</span>`;
+      syncPair();
+    } catch (e) { syncPair();pairStatus('Не удалось прочитать файл: '+e.message); }
+  }
+
+  async function prepareInternal(file,revision) {
+    pairStatus('Читаем файл…');
+    try {
+      window.RedactLimits.checkFile(file.size);
+      const buf = await file.arrayBuffer();
+      const e = ext(file.name);
+      const docx = e === 'docx';
+      const xls = !docx && window.RedactXls.isXls(buf, file.name);
+      const data={fileName:file.name,buffer:buf,notes:[],wb:null,grid:null,an:null,docParts:null,csv:null,sheetIndex:0};
+      if (docx) {
+        await window.RedactLimits.preflight(buf, JSZip);
+        // документ Word: столбцов нет, восстанавливается весь текст по словарю ключа
+        data.kind = 'docx';
+        data.docParts = (await window.RedactDocx.analyzeDocx(await JSZip.loadAsync(buf), { types: {} })).parts;
+      } else if (!xls && (e === 'csv' || e === 'txt')) {
+        data.kind = 'csv';
+        let text = new TextDecoder('utf-8').decode(buf);
+        if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
+        const parsed = A.parseCsv(text);
+        data.grid = parsed.grid;
+        data.csv = { delim: parsed.delim, decSep: parsed.decSep };
+      } else {
+        data.kind = 'xlsx';
+        // .xls (Excel 97–2003) сначала преобразуется в .xlsx
+        const conv = xls ? await window.RedactXls.toXlsx(buf) : null;
+        const fixed = await A.repairXlsx(conv?.buffer ?? buf, JSZip);
+        data.buffer = fixed.buffer;
+        data.notes = [...(conv ? conv.notes : []), ...fixed.notes];
+        data.wb = new ExcelJS.Workbook();
+        await data.wb.xlsx.load(data.buffer);
+        if (!data.wb.worksheets.length) throw new Error('в книге нет листов');
+      }
+      if(revision!==pairRevision) return;
+      Object.assign(R,data);
+      loadedFile=file;
+      R.sheetActions = new Map();
+      if (R.wb) {
+        R.sheetIndex = pickSheet();
+        R.grid = A.gridFromWorksheet(R.wb.worksheets[R.sheetIndex]);
+      }
+      if(!docx) renderSheetOptions();
+      setup(true);
+      pairStatus('');
+    } catch (e) {
+      if(revision===pairRevision) pairStatus('Не удалось прочитать файл: '+e.message);
+    }
+  }
+  // первый лист из ключа, если он есть в файле; иначе самый большой
+  function pickSheet() {
+    const wss = R.wb.worksheets;
+    const names = R.key ? (R.key.sheets || []).map(x => x.name).concat(R.key.sheet ? [R.key.sheet] : []) : [];
+    for (const n of names) {
+      const i = wss.findIndex(ws => ws.name === n);
+      if (i >= 0) return i;
+    }
+    let best = 0;
+    wss.forEach((ws, i) => { if (ws.rowCount * ws.columnCount > wss[best].rowCount * wss[best].columnCount) best = i; });
+    return best;
+  }
+
+  async function loadKey(file) {
+    resetPair();
+    const revision=++keyRevision;
+    selectedKey=null;
+    R.key=R.prep=null;
+    syncPair();
+    $('rKeyInfo').textContent = 'Читаем ключ…';
+    $('rClearRow').classList.remove('hidden');
+    try {
+      window.RedactLimits.checkFile(file.size);
+      const e = ext(file.name);
+      let key;
+      const notes=[];
+      if (e === 'xlsx') {
+        const wb = new ExcelJS.Workbook();
+        const buffer = await file.arrayBuffer();
+        await window.RedactLimits.preflight(buffer, JSZip);
+        await wb.xlsx.load(buffer);
+        const ks = wb.worksheets.find(ws => ws.name === KEY_SHEET);
+        if (ks) {
+          const parts = [];
+          for (let r = 2; r <= ks.rowCount; r++) { const v = ks.getCell(r, 1).value; if (v) parts.push(String(v)); }
+          key=JSON.parse(parts.join(''));
+        } else {
+          // ключ версии до 2.1: только таблица соответствий и параметры
+          const map = wb.getWorksheet('Соответствия'), par = wb.getWorksheet('Параметры');
+          if (!map || !par) throw new Error('в файле нет листов «Соответствия» и «Параметры» — это не ключ Redact');
+          const rows = (ws, n) => { const out = []; ws.eachRow((row, r) => { if (r > 1) out.push(Array.from({ length: n }, (_, i) => row.getCell(i + 1).value)); }); return out; };
+          notes.push('Ключ сохранён версией до 2.1: названия и коды вернутся, но номера внутри текста не восстанавливаются, а суммы делятся на коэффициент с точностью до копейки.');
+          key=A.legacyKeyFromRows(rows(map, 5), rows(par, 2));
+        }
+      } else {
+        const text=await file.text();
+        key=JSON.parse(text);
+        if(revision!==keyRevision) return;
+        const ai=SafeKey.isEnvelope(key);
+        if(ai || key?.kind==='redact-key-encrypted') {
+          selectedKey={kind:ai?'ai':'internal',envelope:ai?text:key};
+          R.keyName=file.name;
+          R.keyNotes=[];
+          $('rKeyInfo').innerHTML = `${icon('lock','i i20')}<b>${esc(file.name)}</b><span class="muted">${ai?'XLSX для ИИ':'Внутренний файл'} · зашифрован паролем</span>`;
+          syncPair();
+          return;
+        }
+      }
+      if(revision!==keyRevision) return;
+      if(key?.kind!=='redact-key') throw new Error('это не ключ Redact');
+      selectedKey={kind:'internal'};
+      R.keyName=file.name;
+      R.keyNotes=notes;
+      setKey(key,false);
+    } catch (e) {
+      if(revision!==keyRevision) return;
+      selectedKey=null;
+      $('rKeyInfo').textContent = '';
+      syncPair();
+      pairStatus('Не удалось прочитать ключ: '+e.message);
+    }
+  }
+
+  // ---------- Очистить ----------
+  function clearRestore() {
+    resetPair();
+    keyRevision++;
+    selectedFile=selectedKey=loadedFile=null;
+    Object.assign(R, {
+      fileName: '', kind: null, buffer: null, wb: null, csv: null, sheetIndex: 0, grid: null, an: null, notes: [],
+      key: null, keyName: '', keyNotes: [], prep: null, actions: {}, result: null,
+      sheetActions: new Map(), docParts: null,
+    });
+    ['r2', 'r3', 'rPassRow', 'rClearRow'].forEach(id => $(id).classList.add('hidden'));
+    for (const id of ['rFileInfo', 'rKeyInfo', 'rRowsInfo', 'rStats', 'rPreview', 'rWarnings', 'rSheet']) $(id).innerHTML = '';
+    $('rColsTable').tBodies[0].innerHTML = '';
+    syncPair();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    toast('Готово к новому файлу и ключу');
+  }
+  $('btnRClear').addEventListener('click', async () => {
+    const ok = await window.RedactUI.confirm({
+      title: 'Очистить и начать заново?',
+      text: 'Будут убраны выбранный файл, ключ соответствий и предпросмотр. Сами файлы на компьютере не затрагиваются.',
+      confirm: 'Да, очистить',
+    });
+    if (ok) clearRestore();
+  });
+
+  async function unlock() {
+    const btn = $('btnUnlock');
+    const pass=$('rPass').value;
+    if(!selectedFile||!selectedKey?.envelope||btn.disabled||$('rPassRow').classList.contains('hidden')) return;
+    if(!pass) { pairStatus('Введите пароль ключа.');$('rPass').focus();return; }
+    const revision=pairRevision;
+    const {kind,envelope}=selectedKey;
+    const file=selectedFile;
+    const isCurrent=()=>revision===pairRevision && pass===$('rPass').value;
+    btn.disabled = true;
+    pairStatus('Открываем ключ…');
+    try {
+      if(kind==='ai') {
+        const bytes=await file.arrayBuffer();
+        const recovered=await SafeKey.open(envelope,bytes,pass);
+        const records=SafePlan.recoverySheets(recovered);
+        if(recovered.version===2) await SafeXlsx.verify(new Uint8Array(bytes),{
+          sheets:records.map(record=>({outputName:record.outputSheet,cells:record.original.map(entry=>({
+            address:entry.output,type:entry.publishedType,value:entry.published
+          }))}))
+        });
+        if(!isCurrent()) return;
+        setupAIRestore(records);
+        $('rKeyInfo').innerHTML=`${icon('lock-open','i i20')}<b>${esc(R.keyName)}</b><span class="muted">XLSX для ИИ · ключ открыт</span>`;
+        pairStatus('');
+        syncPair();
+      } else {
+        const key=await A.decryptKey(envelope,pass);
+        if(!isCurrent()) return;
+        pairStatus('');
+        setKey(key,true);
+        selectedKey={kind:'internal'};
+      }
+      $('rPass').value='';
+      showPassword(false);
+    } catch (e) {
+      if(isCurrent()) pairStatus(kind==='ai'
+        ?'Не удалось открыть ключ. Проверьте пароль и выберите исходную выгрузку XLSX с её ключом.'
+        :'Не удалось открыть ключ: '+e.message);
+    } finally { if(revision===pairRevision) btn.disabled=false; }
+  }
+  $('btnUnlock').addEventListener('click', unlock);
+  $('rPass').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault();unlock(); } });
+  $('rPass').addEventListener('input',()=>pairStatus(''));
+  const publishedType=entry=>entry.publishedType ?? entry.type;
+  const restoreValue=(type,value)=>type==='date'?new Date(value):value;
+  const formatExample=(type,value)=>type==='number'?String(value):fmt(restoreValue(type,value));
+
+  function hasPublishedValue(entry) {
+    const type=publishedType(entry), value=entry.published;
+    if(type==='date') {
+      const date=new Date(value);
+      return typeof value==='string' && Number.isFinite(date.getTime()) && date.toISOString()===value;
+    }
+    if(type==='number') return Number.isFinite(value);
+    return (type==='string'||type==='boolean') && typeof value===type;
+  }
+
+  function setupAIRestore(records) {
+    let total=0, selectable=true;
+    const sheets=records.map(record=>{
+      const columns=new Map();
+      for(const entry of record.original) {
+        const {r,c}=SafePlan.position(entry.address);
+        if(!columns.has(c)) columns.set(c,{letter:A.colLetter(c),name:'',entries:[],examples:[],changed:0,keep:false});
+        const column=columns.get(c);
+        column.entries.push(entry);
+        total++;
+        if(r===record.headerRow && entry.type==='string') column.name=entry.value;
+        if(!hasPublishedValue(entry)) {selectable=false;continue;}
+        if(publishedType(entry)!==entry.type || entry.published!==entry.value) {
+          column.changed++;
+          if(column.examples.length<3) column.examples.push(entry);
+        }
+      }
+      return {name:record.sheet,columns};
+    });
+    aiRestore={sheets,total,selectable};
+    $('rAISheet').innerHTML=sheets.map(({name},index)=>`<option value="${index}">${esc(name)}</option>`).join('');
+    $('rAISheet').disabled=sheets.length<2;
+    $('rAIOptions').classList.toggle('hidden',!selectable);
+    $('rAIResultStep').textContent=selectable?'3':'2';
+    $('rAIResult').classList.remove('hidden');
+    if(selectable) renderAIColumns();
+    updateAIResult();
+  }
+
+  function renderAIColumns() {
+    const {columns}=aiRestore.sheets[+$('rAISheet').value];
+    $('rAICols').tBodies[0].innerHTML=[...columns].sort(([a],[b])=>a-b).map(([c,column])=>{
+      const examples=column.examples.length?column.examples:column.entries.slice(0,3);
+      const sample=(type,value)=>{
+        const label=esc(formatExample(type,value));
+        return `<span title="${label}">${label}</span>`;
+      };
+      return `<tr data-c="${c}"${column.changed&&!column.keep?' class="active"':''}>
+        <td class="colname"><b>${column.letter}</b>${esc(column.name)}</td>
+        <td class="samples">${examples.map(entry=>sample(publishedType(entry),entry.published)).join('')}</td>
+        <td class="samples">${examples.map(entry=>sample(entry.type,entry.value)).join('')}</td>
+        <td>${column.changed?`<select aria-label="Действие для столбца ${column.letter}">
+          <option value="restore">Вернуть исходные значения</option>
+          <option value="keep"${column.keep?' selected':''}>Оставить как в выгрузке</option>
+        </select>`:'<span class="small muted">Значения совпадают</span>'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function updateAIResult() {
+    const {sheets,total,selectable}=aiRestore;
+    if(!selectable) {
+      $('rAIResultInfo').textContent=`Ячеек из ключа: ${total.toLocaleString('ru-RU')} · листов: ${sheets.length}. Этот ключ поддерживает полное восстановление.`;
+      return;
+    }
+    let restoring=0, kept=0;
+    for(const {columns} of sheets) for(const column of columns.values()) {
+      if(column.keep) kept+=column.changed;
+      else restoring+=column.changed;
+    }
+    $('rAIResultInfo').textContent=`Вернуть исходные: ${restoring.toLocaleString('ru-RU')} · оставить как в выгрузке: ${kept.toLocaleString('ru-RU')} · ячеек из ключа: ${total.toLocaleString('ru-RU')} · листов: ${sheets.length}`;
+  }
+
+  $('rAISheet').addEventListener('change',renderAIColumns);
+  $('rAICols').addEventListener('change',event=>{
+    const row=event.target.closest('tr[data-c]');
+    if(!row||!aiRestore) return;
+    const column=aiRestore.sheets[+$('rAISheet').value].columns.get(+row.dataset.c);
+    column.keep=event.target.value==='keep';
+    row.classList.toggle('active',!column.keep);
+    updateAIResult();
+  });
+  $('rAIDownload').addEventListener('click',async ()=>{
+    const btn=$('rAIDownload');
+    if(!aiRestore||btn.disabled) return;
+    const revision=pairRevision;
+    btn.disabled=true;
+    $('rAIOptions').inert=true;
+    try {
+      const restored=new ExcelJS.Workbook();
+      for(const record of aiRestore.sheets) {
+        const sheet=restored.addWorksheet(record.name);
+        for(const {entries,keep} of record.columns.values()) for(const entry of entries) {
+          sheet.getCell(entry.address).value=keep
+            ?restoreValue(publishedType(entry),entry.published)
+            :restoreValue(entry.type,entry.value);
+        }
+      }
+      const data=await restored.xlsx.writeBuffer();
+      if(revision===pairRevision)
+        download(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Restored.xlsx');
+    } catch (e) {
+      if(revision===pairRevision) toast('Не удалось сохранить файл: '+e.message,7000,'error');
+    } finally {
+      if(revision===pairRevision) {btn.disabled=false;$('rAIOptions').inert=false;}
+    }
+  });
+
+  function setKey(key,locked) {
+    const prep=A.prepareRestore(key);
+    $('rClearRow').classList.remove('hidden');
+    R.key = key;
+    R.prep = prep;
+    R.sheetActions = new Map(); // действия по умолчанию зависят от ключа
+    const pairs = (key.dictionaries || []).reduce((n, d) => n + d.pairs.length, 0);
+    $('rKeyInfo').innerHTML = `${icon(locked ? 'lock-open' : 'key-round', 'i i20')}<b>${esc(R.keyName)}</b>` +
+      `<span class="muted">Внутренний файл · ${key.sourceFile ? `для «${esc(key.sourceFile)}» · ` : ''}замен в ключе: ${pairs.toLocaleString('ru-RU')} · коэффициент ${esc(key.factor)} · сдвиг дат ${esc(key.shiftDays)} дн.</span>`;
+    // если файл уже загружен, а лист из ключа другой — переключаемся на лист из ключа
+    if (R.kind === 'xlsx' && R.wb) {
+      const i = pickSheet();
+      if (i !== R.sheetIndex) { R.sheetIndex = i; $('rSheet').value = String(i); R.grid = A.gridFromWorksheet(R.wb.worksheets[i]); }
+    }
+    syncPair();
+  }
+
+  // ---------- Структура ----------
+  function renderSheetOptions() {
+    if (R.kind !== 'xlsx' || !R.wb) { $('rSheet').innerHTML = '<option>CSV</option>'; $('rSheet').disabled = true; return; }
+    $('rSheet').innerHTML = R.wb.worksheets.map((ws, i) =>
+      `<option value="${i}">${esc(ws.name)}${R.prep ? (inKey(ws.name) ? ' · из ключа' : ' · нет в ключе') : ''}</option>`).join('');
+    $('rSheet').value = String(R.sheetIndex);
+    $('rSheet').disabled = R.wb.worksheets.length < 2;
+  }
+  $('rSheet').addEventListener('change', () => {
+    R.sheetIndex = +$('rSheet').value;
+    R.grid = A.gridFromWorksheet(R.wb.worksheets[R.sheetIndex]);
+    setup(true);
+  });
+  $('rHeaderRow').addEventListener('change', () => {
+    const v = Math.max(1, Math.min(R.grid.maxRow, parseInt($('rHeaderRow').value, 10) || 1));
+    $('rHeaderRow').value = v;
+    setup(false, v);
+  });
+  $('rOtherSheets').addEventListener('change', preview);
+
+  // ---------- Документ Word ----------
+  // словарь «замена → исходное» из ключа (документа или таблицы): псевдонимы, коды, ФИО с инициалами
+  const backMap = () => new Map([...R.prep.global, ...(R.prep.names || [])]);
+  function setupDoc() {
+    if (!R.docParts || !R.prep) { ['r2', 'r3'].forEach(id => $(id).classList.add('hidden')); return; }
+    $('r2').classList.add('hidden');
+    $('r3').classList.remove('hidden');
+    const back = backMap();
+    const finder = window.RedactDocx.dictFinder(back);
+    let n = 0;
+    for (const p of R.docParts) for (const sg of p.segs) n += finder(sg.text).length;
+    $('rStats').textContent = n
+      ? `Будет восстановлено вхождений: ${n.toLocaleString('ru-RU')} — в тексте, таблицах, колонтитулах и сносках документа`
+      : 'В документе не найдено значений из ключа. Проверьте, что ключ от этого документа или от таблицы, по которой он написан.';
+    const paras = window.RedactDocx.previewParagraphs(R.docParts, back, 30);
+    $('rPreview').innerHTML = paras.length ? '<tbody>' + paras.map(p => `<tr><td class="doc-cell">${p.pieces.map(x => x.text !== undefined ? esc(x.text)
+      : `<span class="pair-inline" title="${esc(x.orig)} → ${esc(x.repl)}"><span class="rv rv-token">${esc(x.orig)}</span><span class="rv-arrow" aria-hidden="true">→</span><span class="rv rv-original">${esc(x.repl)}</span></span>`).join('')}</td></tr>`).join('') + '</tbody>' : '';
+    const info = [...R.keyNotes];
+    if (R.key && !R.key.document) info.push('Ключ от таблицы: в документе вернутся названия, коды и ФИО из неё. Суммы и даты в тексте документа по такому ключу не меняются.');
+    $('rWarnings').innerHTML = info.length ? `<div class="notice"><div class="notice-title">${icon('circle-alert', 'i i20')}Проверьте перед выгрузкой</div><ul>${info.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  }
+
+  function setup(autoHeader, headerRow) {
+    if (R.kind === 'docx') { setupDoc(); return; }
+    if (!R.grid || !R.prep) {
+      ['r2', 'r3'].forEach(id => $(id).classList.add('hidden'));
+      return;
+    }
+    const name = curName();
+    const kept = R.sheetActions.get(name);
+    // свободный лист (обезличивался по ячейкам): все строки — данные, действие одно на весь лист
+    if (inFree(name)) {
+      $('rHeaderRow').value = 1;
+      R.an = A.analyze(R.grid, 0);
+      R.actions = {};
+      for (const col of R.an.columns) R.actions[col.c] = 'free';
+      renderSheetOptions();
+      $('rRowsInfo').textContent = `Свободный лист: обезличивался по ячейкам — вернутся названия, ФИО, номера, суммы и даты на всём листе`;
+      renderCols();
+      ['r2', 'r3'].forEach(id => $(id).classList.remove('hidden'));
+      preview();
+      return;
+    }
+    const hr = autoHeader ? (kept ? kept.headerRow : A.detectHeaderRow(R.grid)) : headerRow;
+    $('rHeaderRow').value = hr;
+    R.an = A.analyze(R.grid, hr);
+    if (kept && kept.headerRow === hr) R.actions = kept.actions;
+    else {
+      R.actions = {};
+      for (const col of R.an.columns) R.actions[col.c] = A.defaultRestoreAction(R.prep, col, name);
+      R.sheetActions.set(name, { headerRow: hr, actions: R.actions });
+    }
+    renderSheetOptions();
+    const known = R.an.columns.filter(col => A.matchKeyColumn(R.prep, col, name)).length;
+    $('rRowsInfo').textContent = `Строк: ${R.an.dataRows.length} · столбцов: ${R.an.columns.length}, из них из исходного файла: ${known}`;
+    renderCols();
+    ['r2', 'r3'].forEach(id => $(id).classList.remove('hidden'));
+    preview();
+  }
+
+  const methodLabel = m => {
+    for (const list of Object.values(A.METHODS)) for (const [k, n] of list) if (k === m) return n;
+    return m;
+  };
+
+  function renderCols() {
+    $('rColsTable').tBodies[0].innerHTML = R.an.columns.map(col => {
+      const kc = A.matchKeyColumn(R.prep, col, curName());
+      const inKey = !kc ? '<span class="muted">нет — новый столбец</span>'
+        : kc.method === 'keep' ? '<span class="muted">не обезличивался</span>'
+        : `${esc(methodLabel(kc.method))}${A.REVERSE_OF[kc.method] ? '' : ' <span class="text-danger">· необратимо</span>'}`;
+      const action = R.actions[col.c];
+      const opts = A.RESTORE_ACTIONS.map(([k, n]) => `<option value="${k}" title="${esc(A.RESTORE_HINTS[k])}"${k === action ? ' selected' : ''}>${n}</option>`).join('');
+      const samples = col.samples.map(v => `<span title="${esc(fmt(v))}">${esc(fmt(v))}</span>`).join('');
+      return `<tr data-c="${col.c}" class="${action !== 'keep' ? 'active' : ''}">
+        <td class="colname"><b>${col.letter}</b>${esc(col.name)}</td>
+        <td class="samples">${samples}</td>
+        <td class="small">${inKey}</td>
+        <td><select data-k="action" title="${esc(A.RESTORE_HINTS[action])}">${opts}</select></td>
+      </tr>`;
+    }).join('');
+  }
+  $('rColsTable').addEventListener('change', ev => {
+    const tr = ev.target.closest('tr[data-c]');
+    if (!tr || ev.target.dataset.k !== 'action') return;
+    R.actions[+tr.dataset.c] = ev.target.value;
+    tr.classList.toggle('active', ev.target.value !== 'keep');
+    ev.target.title = A.RESTORE_HINTS[ev.target.value];
+    preview();
+  });
+
+  // ---------- Предпросмотр ----------
+  function preview() {
+    if (!R.an || !R.prep) return;
+    R.result = A.restoreTransform(R.grid, R.an, R.prep, R.actions, curName());
+    const { changes, stats, leftovers } = R.result;
+    $('rStats').textContent = stats.restored
+      ? `Будет восстановлено значений: ${stats.restored.toLocaleString('ru-RU')} в ${stats.columns} ${A.plural(stats.columns, 'столбце', 'столбцах', 'столбцах')}` +
+        (R.kind === 'xlsx' && R.wb.worksheets.length > 1 ? ` на листе «${curName()}»` : '')
+      : 'В файле не найдено значений из ключа. Проверьте, что ключ от этого файла и строка заголовков выбрана верно.';
+    const active = R.an.columns.filter(col => R.result.perColumn.some(p => p.col.c === col.c && p.restored));
+    const rows = R.an.dataRows.filter(r => active.some(col => changes.has(r + ':' + col.c))).slice(0, 15);
+    $('rPreview').innerHTML = active.length ? `<thead><tr><th class="r">Строка</th>${active.map(col => `<th>${esc(col.letter)} · ${esc(col.name)}</th>`).join('')}</tr></thead><tbody>` +
+      rows.map(r => `<tr><td class="r rownum">${r}</td>${active.map(col => {
+        const cell = R.grid.rows[r][col.c];
+        const old = cell && !cell.slave ? cell.v : null;
+        const k = r + ':' + col.c;
+        if (!changes.has(k)) return `<td>${old === null ? '' : `<span class="rv rv-original">${esc(fmt(old))}</span>`}</td>`;
+        const nv = changes.get(k);
+        return `<td title="${esc(fmt(old))} → ${esc(fmt(nv))}"><div class="pair"><span class="rv rv-token">${esc(fmt(old))}</span><span class="line"><span class="rv-arrow" aria-hidden="true">→</span><span class="rv rv-original">${esc(fmt(nv))}</span></span></div></td>`;
+      }).join('')}</tr>`).join('') + '</tbody>' : '';
+
+    const danger = [], info = [...R.notes, ...R.keyNotes];
+    if (leftovers.length) {
+      const ex = [...new Set(leftovers.map(x => x.text))].slice(0, 5).map(t => `«${t}»`).join(', ');
+      danger.push(`Не найдено в ключе: ${leftovers.length} ${A.plural(leftovers.length, 'значение', 'значения', 'значений')} (${ex}). Возможно, файл обезличен другим ключом или значения добавлены вручную.`);
+    }
+    const irreversible = R.an.columns.map(col => A.matchKeyColumn(R.prep, col, curName())).filter(kc => kc && kc.method !== 'keep' && !A.REVERSE_OF[kc.method]);
+    if (irreversible.length) info.push(`Необратимые методы: ${irreversible.map(kc => `«${kc.name}» — ${methodLabel(kc.method).toLowerCase()}`).join('; ')}. Эти значения не восстановить.`);
+    if (R.prep.ambiguous) info.push(`Замен, которые совпали в разных группах: ${R.prep.ambiguous}. Внутри текста они не заменяются; в своих столбцах восстанавливаются по группе столбца.`);
+    if (R.kind === 'xlsx' && R.wb.worksheets.length > 1) {
+      const others = R.wb.worksheets.filter((_, i) => i !== R.sheetIndex);
+      const fromKey = others.filter(ws => inKey(ws.name) || inFree(ws.name)).map(ws => `«${ws.name}»`);
+      const rest = others.filter(ws => !inKey(ws.name) && !inFree(ws.name)).map(ws => `«${ws.name}»`);
+      if (fromKey.length) info.push(fromKey.length > 1
+        ? `Листы ${fromKey.join(', ')} из ключа тоже будут восстановлены полностью — названия, коды, суммы и даты. Чтобы проверить или изменить действия, выберите лист в списке «Лист».`
+        : `Лист ${fromKey[0]} из ключа тоже будет восстановлен полностью — названия, коды, суммы и даты. Чтобы проверить или изменить действия, выберите его в списке «Лист».`);
+      if (rest.length) info.push($('rOtherSheets').checked
+        ? `На ${rest.length > 1 ? 'листах' : 'листе'} ${rest.join(', ')} (нет в ключе) будут возвращены названия и коды. Числа и даты там не меняются.`
+        : `${rest.length > 1 ? 'Листы' : 'Лист'} ${rest.join(', ')} (нет в ключе) останутся без изменений.`);
+    }
+    const notice = (cls, ic, title, items) => items.length
+      ? `<div class="notice ${cls}"><div class="notice-title">${icon(ic, 'i i20')}${title}</div><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+    $('rWarnings').innerHTML = notice('danger', 'triangle-alert', 'Восстановлено не всё', danger) + notice('', 'circle-alert', 'Проверьте перед выгрузкой', info);
+  }
+
+  // ---------- Выгрузка ----------
+  $('btnRestore').addEventListener('click', async () => {
+    const revision=pairRevision;
+    if (R.kind === 'docx' && R.prep && R.docParts) {
+      const btn = $('btnRestore');
+      btn.disabled = true;
+      try {
+        const zip = await JSZip.loadAsync(R.buffer);
+        if(revision!==pairRevision) return;
+        const { restored } = await window.RedactDocx.restoreDocx(zip, backMap());
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        if(revision!==pairRevision) return;
+        download(blob, R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored.docx');
+        toast(`Восстановлено вхождений: ${restored.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
+      } catch (e) {
+        if(revision===pairRevision) toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
+      } finally { if(revision===pairRevision) btn.disabled = false; }
+      return;
+    }
+    if (!R.an || !R.prep) return;
+    const btn = $('btnRestore');
+    btn.disabled = true;
+    try {
+      preview();
+      const base = R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored';
+      let total = R.result.stats.restored;
+      if (R.kind === 'csv') {
+        download(new Blob([A.gridToCsv(R.grid, R.result.changes, R.csv.delim, R.csv.decSep)], { type: 'text/csv;charset=utf-8' }), base + '.csv');
+      } else {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(R.buffer);
+        if(revision!==pairRevision) return;
+        wb.worksheets.forEach((ws, i) => {
+          if (i === R.sheetIndex) { A.applyToWorksheet(ws, R.result.changes); return; }
+          const g = A.gridFromWorksheet(ws);
+          let an, acts = {};
+          if (inFree(ws.name)) {
+            an = A.analyze(g, 0);
+            for (const col of an.columns) acts[col.c] = 'free';
+          } else if (inKey(ws.name)) {
+            // лист из ключа — полностью, с действиями, выбранными для него (или по умолчанию)
+            const kept = R.sheetActions.get(ws.name);
+            an = A.analyze(g, kept ? kept.headerRow : A.detectHeaderRow(g));
+            if (kept) acts = kept.actions;
+            else for (const col of an.columns) acts[col.c] = A.defaultRestoreAction(R.prep, col, ws.name);
+          } else {
+            if (!$('rOtherSheets').checked) return;
+            // лист не из ключа — только названия и коды (числа и даты там могут быть уже своими)
+            an = A.analyze(g, 0);
+            for (const col of an.columns) acts[col.c] = 'text';
+          }
+          const res = A.restoreTransform(g, an, R.prep, acts, ws.name);
+          A.applyToWorksheet(ws, res.changes);
+          total += res.stats.restored;
+        });
+        wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
+        if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
+        const out = await wb.xlsx.writeBuffer();
+        if(revision!==pairRevision) return;
+        download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
+      }
+      toast(`Восстановлено значений: ${total.toLocaleString('ru-RU')}. Файл сохранён в «Загрузки»`);
+    } catch (e) {
+      if(revision===pairRevision) toast('Не удалось сохранить файл: ' + e.message, 7000, 'error');
+    } finally { if(revision===pairRevision) btn.disabled = false; }
+  });
+})();
+
 </script>
 <script>/* Packaging and verification for the shared Excel preview. */
 (() => {
@@ -6432,7 +6783,7 @@ const SafePlan = (() => {
   function clearSnapshot() {
     snapshot=null;plan=null;invalidate();sync();
     $('safeKeepConfirm').checked=$('safeExcludeConfirm').checked=false;
-    $('safePassword').value='';
+    window.RedactPassword.reset('safePassword');
     show('safeReview',false);
     refreshExportPreview();
     status('');
@@ -6640,7 +6991,7 @@ const SafePlan = (() => {
       const key=await SafeKey.seal(prepared.recovery,bytes,password);
       RedactLimits.checkFile(new Blob([key]).size);
       if(turn!==revision) return;
-      exported={bytes,key};
+      exported={bytes,key,baseName:ui.baseName()};
       $('safeSave').disabled=$('safeSaveKey').disabled=false;
       status('Проверка пройдена. Скачайте XLSX и отдельный ключ.');
     } catch(error) {
@@ -6649,51 +7000,12 @@ const SafePlan = (() => {
       if(turn===revision) {preparing=false;sync();}
     }
   };
-  $('safeSave').onclick=()=>exported && download(new Blob([exported.bytes]),'Export.xlsx');
-  $('safeSaveKey').onclick=()=>exported && download(new Blob([exported.key]),'Export.redactkey');
-  async function read(file) {
-    if(!file) throw new Error('Выберите файл');
-    RedactLimits.checkFile(file.size);
-    return file.arrayBuffer();
-  }
-  for(const [zone,input,label] of [['safeReturnDrop','safeReturn','safeReturnName'],['safeKeyDrop','safeKeyFile','safeKeyName']]) {
-    const field=$(input);
-    field.onchange=()=>{
-      if(field.files[0]) $(label).textContent=field.files[0].name;
-      $('safeRestoreStatus').textContent='';
-    };
-    for(const name of ['dragenter','dragover','dragleave','drop']) $(zone).addEventListener(name,e=>{
-      e.preventDefault();
-      $(zone).classList.toggle('over',name==='dragenter'||name==='dragover');
-      if(name==='drop' && e.dataTransfer.files.length===1) {field.files=e.dataTransfer.files;field.onchange();}
-    });
-  }
-  $('safeRestore').onclick=async () => {
-    const msg=$('safeRestoreStatus');
-    const file=$('safeReturn').files[0], keyFile=$('safeKeyFile').files[0], pass=$('safeUnlock').value;
-    try {
-      if(!keyFile) throw new Error();
-      const bytes=await read(file);
-      const keyText=new TextDecoder().decode(await read(keyFile));
-      const recovered=await SafeKey.open(keyText,bytes,pass);
-      const records=SafePlan.recoverySheets(recovered);
-      if(recovered.version===2) await SafeXlsx.verify(new Uint8Array(bytes), {
-        sheets:records.map(record=>({outputName:record.outputSheet,cells:record.original.map(entry=>({
-          address:entry.output,type:entry.publishedType,value:entry.published
-        }))}))
-      });
-      const restored=new ExcelJS.Workbook();
-      for(const record of records) {
-        const sheet=restored.addWorksheet(record.sheet);
-        for(const entry of record.original)
-          sheet.getCell(entry.address).value=entry.type==='date'?new Date(entry.value):entry.value;
-      }
-      const data=await restored.xlsx.writeBuffer();
-      if(file!==$('safeReturn').files[0] || keyFile!==$('safeKeyFile').files[0] || pass!==$('safeUnlock').value) return;
-      download(new Blob([data]),'Restored.xlsx');
-      msg.textContent='Выбранные значения восстановлены.';
-    } catch {msg.textContent='Проверьте пароль, ключ и соответствие файла исходной выгрузке.';}
-  };
+  $('safeSave').onclick=()=>exported && download(
+    new Blob([exported.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
+    exported.baseName+'_redact_AI.xlsx');
+  $('safeSaveKey').onclick=()=>exported && download(
+    new Blob([exported.key],{type:'application/json'}),
+    exported.baseName+'_KEY_AI.redactkey');
 })();
 </script>
 <script>
