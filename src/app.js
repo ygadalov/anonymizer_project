@@ -966,11 +966,10 @@
   $('btnKey').addEventListener('click', async () => {
     if (!S.an) return;
     const keyGeneration=generation;
-    const pass = $('keyPass').value, pass2 = $('keyPass2').value;
+    const pass = $('keyPass').value;
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
-    if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
     const btn = $('btnKey');
-    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass && $('keyPass2').value===pass2;
+    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass;
     btn.disabled = true;
     try {
       ensurePreview();

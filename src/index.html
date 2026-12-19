@@ -219,7 +219,7 @@
     </div>
     <div class="keybox">
       <h3 class="body-strong keybox-title"><svg class="i i20" aria-hidden="true"><use href="#i-key-round"></use></svg>Ключ внутреннего файла<button class="info-tip" type="button" aria-label="О ключе"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">По ключу можно вернуть исходные данные: в этот файл или в файл, который пришлют в ответ. <b>Храните ключ отдельно от обезличенного файла.</b> С паролем ключ сохраняется зашифрованным файлом .redactkey — без пароля его не открыть. Без пароля — обычной таблицей Excel, которую может открыть любой.</span></button></h3>
-      <div class="keybox-row password-create" data-password="keyPass" data-repeat="keyPass2">
+      <div class="keybox-row password-create" data-password="keyPass">
         <div class="field password-create-field">
           <label class="caption" for="keyPass">Пароль</label>
           <div class="password-input password-input-pair">
@@ -229,10 +229,6 @@
               <button class="btn icon-only" type="button" data-password-copy aria-label="Скопировать пароль" title="Скопировать пароль" disabled><svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg></button>
             </div>
           </div>
-        </div>
-        <div class="field">
-          <label class="caption" for="keyPass2">Повтор пароля</label>
-          <input type="password" id="keyPass2" autocomplete="new-password">
         </div>
         <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
         <button class="btn caution" id="btnKey"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать ключ</button>

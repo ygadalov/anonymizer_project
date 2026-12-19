@@ -38,7 +38,6 @@
 
   for(const controls of document.querySelectorAll('.password-create')) {
     const input = $(controls.dataset.password);
-    const repeat = controls.dataset.repeat ? $(controls.dataset.repeat) : null;
     const eye = controls.querySelector('[data-password-eye]');
     const copy = controls.querySelector('[data-password-copy]');
     const paint = () => { copy.disabled = !input.value; };
@@ -64,12 +63,10 @@
       catch { toast('Не удалось сгенерировать пароль. Введите его вручную.', 6000, 'error'); return; }
       reveal(false);
       input.value = password;
-      if(repeat) repeat.value = password;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     resets.set(input.id, () => {
       input.value = '';
-      if(repeat) repeat.value = '';
       reveal(false);
       paint();
     });

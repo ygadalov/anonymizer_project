@@ -91,14 +91,12 @@ with sync_playwright() as pw:
     assert page.locator("#btnKey").is_visible()
     assert page.locator("#btnDownload + #btnExternal + #btnPrepareAI").count()==1
     page.locator("#keyPass").fill("A123456")
-    page.locator("#keyPass2").fill("A123456")
     page.locator("#btnKey").click()
     assert "не короче 8 символов" in page.locator("#toast").inner_text()
     page.locator("#keyPass").fill("A1234567")
-    page.locator("#keyPass2").fill("A1234567")
     saved("#btnKey","ДЗ_30.09.2026_KEY.redactkey")
     legacy_password=generate_password("keyPass")
-    assert page.locator("#keyPass2").input_value()==legacy_password
+    assert page.locator('[data-password="keyPass"] input').count()==1
     legacy_key=saved("#btnKey")
 
     ai_button=page.locator("#btnPrepareAI")

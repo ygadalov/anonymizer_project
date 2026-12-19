@@ -964,7 +964,7 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
     </div>
     <div class="keybox">
       <h3 class="body-strong keybox-title"><svg class="i i20" aria-hidden="true"><use href="#i-key-round"></use></svg>Ключ внутреннего файла<button class="info-tip" type="button" aria-label="О ключе"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">По ключу можно вернуть исходные данные: в этот файл или в файл, который пришлют в ответ. <b>Храните ключ отдельно от обезличенного файла.</b> С паролем ключ сохраняется зашифрованным файлом .redactkey — без пароля его не открыть. Без пароля — обычной таблицей Excel, которую может открыть любой.</span></button></h3>
-      <div class="keybox-row password-create" data-password="keyPass" data-repeat="keyPass2">
+      <div class="keybox-row password-create" data-password="keyPass">
         <div class="field password-create-field">
           <label class="caption" for="keyPass">Пароль</label>
           <div class="password-input password-input-pair">
@@ -974,10 +974,6 @@ dialog.help::backdrop { background: color-mix(in srgb, var(--surface-sunken) 75%
               <button class="btn icon-only" type="button" data-password-copy aria-label="Скопировать пароль" title="Скопировать пароль" disabled><svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg></button>
             </div>
           </div>
-        </div>
-        <div class="field">
-          <label class="caption" for="keyPass2">Повтор пароля</label>
-          <input type="password" id="keyPass2" autocomplete="new-password">
         </div>
         <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
         <button class="btn caution" id="btnKey"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать ключ</button>
@@ -5298,11 +5294,10 @@ window.ANON_VERSION = '6.4';
   $('btnKey').addEventListener('click', async () => {
     if (!S.an) return;
     const keyGeneration=generation;
-    const pass = $('keyPass').value, pass2 = $('keyPass2').value;
+    const pass = $('keyPass').value;
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
-    if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
     const btn = $('btnKey');
-    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass && $('keyPass2').value===pass2;
+    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass;
     btn.disabled = true;
     try {
       ensurePreview();
@@ -5430,7 +5425,6 @@ window.ANON_VERSION = '6.4';
 
   for(const controls of document.querySelectorAll('.password-create')) {
     const input = $(controls.dataset.password);
-    const repeat = controls.dataset.repeat ? $(controls.dataset.repeat) : null;
     const eye = controls.querySelector('[data-password-eye]');
     const copy = controls.querySelector('[data-password-copy]');
     const paint = () => { copy.disabled = !input.value; };
@@ -5456,12 +5450,10 @@ window.ANON_VERSION = '6.4';
       catch { toast('Не удалось сгенерировать пароль. Введите его вручную.', 6000, 'error'); return; }
       reveal(false);
       input.value = password;
-      if(repeat) repeat.value = password;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     resets.set(input.id, () => {
       input.value = '';
-      if(repeat) repeat.value = '';
       reveal(false);
       paint();
     });
