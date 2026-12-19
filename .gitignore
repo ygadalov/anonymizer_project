@@ -9,3 +9,4 @@ dist/
 __pycache__/
 # Independent legacy XLS regression inputs
 !tests/fixtures/*.xls
+!tests/fixtures/csv-safe.csv

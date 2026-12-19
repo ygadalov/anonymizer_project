@@ -27,10 +27,19 @@
     $('aiVerificationCells').replaceChildren();
   }
   function sync() {
-    $('safeBuild').disabled=preparing || !plan?.approved.sheets.length ||
-      Boolean(plan.retained.length && !$('safeKeepConfirm').checked) ||
-      Boolean((plan.formulas.length||plan.unsupported.length) && !$('safeExcludeConfirm').checked) ||
-      Boolean(plan.headers.some(header=>header.action==='custom'&&!header.after.value.trim()));
+    const needsKeep=Boolean(plan?.retained.length && !$('safeKeepConfirm').checked);
+    const needsExclude=Boolean(plan && (plan.formulas.length || plan.unsupported.length) && !$('safeExcludeConfirm').checked);
+    $('safeBuild').disabled=preparing || !plan?.approved.sheets.length || needsKeep || needsExclude ||
+      plan.headers.some(header=>header.action==='custom'&&!header.after.value.trim());
+
+    const confirmations=[
+      needsKeep ? 'включение исходных значений' : '',
+      needsExclude ? 'исключение перечисленных ячеек' : '',
+    ].filter(Boolean);
+    $('safeConfirmationText').textContent=confirmations.length
+      ? 'Проверьте списки выше и подтвердите '+confirmations.join(' и ')+', чтобы подготовить файлы.'
+      : '';
+    show('safeConfirmationHint',confirmations.length>0);
   }
   function list(id,items,describe) {
     const content=document.createDocumentFragment();
@@ -48,7 +57,7 @@
   function dataRow(item) {
     const example=item.examples.map(({address,value})=>`${address} · ${esc(display({type:item.type,value}))}`).join('<br>');
     const key=itemKey(item), isExpanded=expanded===key;
-    const entry=snapshot.sheets.find(({worksheet})=>worksheet.id===item.sheetId);
+    const entry=snapshot.sheets.find(({id})=>id===item.sheetId);
     const column=SafePlan.position(item.column+'1').c;
     let detail='';
     if(isExpanded) {
@@ -68,7 +77,7 @@
       `<div>${example}</div><div class="small muted">Ячеек: ${item.count}</div>
       ${action('expand',item.sheetId,isExpanded?'Свернуть ячейки':'Показать ячейки',key)}${detail}`,
       `<select data-change="column" data-sheet="${item.sheetId}" data-value="${item.column}" aria-label="Действие для столбца ${item.column}">
-       <option value="keep">По общим настройкам</option><option value="exclude">Исключить из XLSX</option></select>`,
+       <option value="keep">По общим настройкам</option><option value="exclude">Исключить из выгрузки</option></select>`,
       entry.state.mode==='table'?action('column-settings',item.sheetId,'К настройке столбца',column):''];
   }
   function headerRow(item) {
@@ -99,32 +108,33 @@
     show('safeHeaderFilter',tab==='header');
     show('safeGoTotals',tab==='total' && totalsCount>0);
     const table=$('safeReviewTable');
+    const sourceLabel=snapshot.sourceKind==='csv'?'Источник':'Лист';
     let items, labels, row, empty;
     if(tab==='header') {
       items=$('safeOnlyOriginalHeaders').checked?plan.headers.filter(item=>sameValue(item.before,item.after)):plan.headers;
-      labels=['Лист','Ячейка','Исходный заголовок','Действие','В XLSX для ИИ'];
+      labels=[sourceLabel,'Ячейка','Исходный заголовок','Действие','Заголовок в выгрузке'];
       row=headerRow;
       empty=$('safeOnlyOriginalHeaders').checked?'Все включённые заголовки изменены.':'В выбранных диапазонах нет распознанных заголовков.';
     } else if(tab==='total') {
       items=totals.flatMap(item=>item.addresses.map(address=>({item,address})));
-      labels=['Лист','Ячейка','Столбец','Исходное значение','Действия'];
+      labels=[sourceLabel,'Ячейка','Столбец','Исходное значение','Действия'];
       row=({item,address})=>{
         const {r,c}=SafePlan.position(address);
-        const {state}=snapshot.sheets.find(({worksheet})=>worksheet.id===item.sheetId);
+        const {state}=snapshot.sheets.find(({id})=>id===item.sheetId);
         return [esc(item.sheet),address,columnName(item),esc(fmt(state.grid.rows[r]?.[c]?.v)),
-          action('source',item.sheetId,'Показать строку',address)+' '+action('exclude-cell',item.sheetId,'Исключить из XLSX',address)];
+          action('source',item.sheetId,'Показать строку',address)+' '+action('exclude-cell',item.sheetId,'Исключить из выгрузки',address)];
       };
       empty='В выгрузке нет итоговых ячеек с исходными значениями.';
     } else if(tab==='excluded') {
       items=excluded;
-      labels=['Лист','Ячейка или столбец','Причина','Действие'];
+      labels=[sourceLabel,'Ячейка или столбец','Причина','Действие'];
       row=item=>[esc(item.sheet),item.address,item.reason,item.manual
         ?action(item.byColumn?'restore-column':'restore-cell',item.sheetId,'Отменить исключение',item.address)
         :action('source',item.sheetId,'Показать ячейку',item.address)];
       empty='В выбранных диапазонах нет исключённых ячеек или столбцов.';
     } else {
       items=data;
-      labels=['Лист','Столбец','Исходные значения','Действие для выгрузки','Общий метод'];
+      labels=[sourceLabel,'Столбец','Исходные значения','Действие для выгрузки','Общий метод'];
       row=dataRow;
       empty='В выгрузке нет обычных ячеек с исходными значениями.';
     }
@@ -145,7 +155,7 @@
     show('previewViews',enabled);
     const active=enabled && exportActive();
     $('step4').classList.toggle('export-preview',active);
-    show('previewExportSheet',active);
+    show('previewExportSheet',active && snapshot.sourceKind!=='csv');
     if(!active) {ui.setExportPreview(null);return;}
     const sheets=plan.recovery.sheets;
     if(!sheets.some(item=>item.sheet===exportSheet)) exportSheet=sheets[0].sheet;
@@ -213,7 +223,7 @@
       show('safeReviewTableWrap',false);show('safeReviewPager',false);show('safeReviewEmpty',false);
       refreshExportPreview();
       $('safeScope').textContent='';
-      status('Исправьте диапазон выбранного листа.');
+      status(snapshot.sourceKind==='csv'?'Исправьте диапазон CSV.':'Исправьте диапазон выбранного листа.');
       sync();
       return;
     }
@@ -223,43 +233,48 @@
     if(redraw) renderReview();
     refreshExportPreview();
     $('safeExcludeCount').textContent='Исключаемые формулы: '+plan.formulas.length+' · неподдерживаемые ячейки: '+plan.unsupported.length;
-    $('safeScope').textContent='Листов в XLSX: '+plan.approved.sheets.length+' · ячеек: '+
-      plan.approved.sheets.reduce((sum,sheet)=>sum+sheet.cells.length,0);
+    const cells=plan.approved.sheets.reduce((sum,sheet)=>sum+sheet.cells.length,0);
+    const csv=snapshot.sourceKind==='csv';
+    $('safeScope').textContent=csv?'Ячеек в выгрузке: '+cells:'Листов в выгрузке: '+plan.approved.sheets.length+' · ячеек: '+cells;
     status(plan.headers.some(header=>header.action==='custom'&&!header.after.value.trim())
       ?'Заполните своё название на вкладке «Заголовки».'
-      :plan.approved.sheets.length?'Проверьте состав выгрузки и введите пароль.':'Выберите лист с включаемыми значениями.');
+      :plan.approved.sheets.length?'Проверьте состав выгрузки и введите пароль.'
+      :csv?'Проверьте диапазон CSV и выбранные методы.':'Выберите лист с включаемыми значениями.');
     sync();
   }
   function renderSheets() {
     const content=document.createDocumentFragment();
-    for(const {state,worksheet,included} of snapshot.sheets) {
+    const csv=snapshot.sourceKind==='csv';
+    for(const {state,id,visible,included} of snapshot.sheets) {
       const block=document.createElement('div'), label=document.createElement('label'), box=document.createElement('input');
       const range=document.createElement('input');
       block.className='ai-sheet-scope';
       box.type='checkbox';
-      box.checked=selected.has(worksheet.id);
-      box.disabled=worksheet.state!=='visible'||!included;
+      box.checked=selected.has(id);
+      box.disabled=!visible||!included;
       range.disabled=!box.checked;
       range.type='text';
-      range.placeholder='Весь лист';
-      range.value=rangeTexts.get(worksheet.id)||'';
-      range.setAttribute('aria-invalid',String(invalidRanges.has(worksheet.id)));
-      range.setAttribute('aria-label','Диапазон листа '+state.name);
+      range.placeholder=csv?'Весь CSV':'Весь лист';
+      range.value=rangeTexts.get(id)||'';
+      range.setAttribute('aria-invalid',String(invalidRanges.has(id)));
+      range.setAttribute('aria-label',csv?'Диапазон CSV':'Диапазон листа '+state.name);
       label.className='chk';
-      label.append(box,document.createTextNode(state.name+(worksheet.state!=='visible'?' · скрыт, исключён':!included?' · исключён общей настройкой':'')));
+      const title=csv?'Включить данные CSV':state.name;
+      const explanation=!visible?' · скрыт, исключён':included?'':csv?' · выберите метод на шаге 2':' · исключён общей настройкой';
+      label.append(box,document.createTextNode(title+explanation));
       box.onchange=()=>{
-        selection.set(worksheet.id,box.checked);
-        if(box.checked) selected.add(worksheet.id);else selected.delete(worksheet.id);
+        selection.set(id,box.checked);
+        if(box.checked) selected.add(id);else selected.delete(id);
         range.disabled=!box.checked;
         renderPlan();
       };
       range.oninput=()=>{
-        rangeTexts.set(worksheet.id,range.value);
+        rangeTexts.set(id,range.value);
         try {
-          ranges.set(worksheet.id,SafePlan.parseRange(range.value));
-          invalidRanges.delete(worksheet.id);
-        } catch {invalidRanges.add(worksheet.id);}
-        range.setAttribute('aria-invalid',String(invalidRanges.has(worksheet.id)));
+          ranges.set(id,SafePlan.parseRange(range.value));
+          invalidRanges.delete(id);
+        } catch {invalidRanges.add(id);}
+        range.setAttribute('aria-invalid',String(invalidRanges.has(id)));
         renderPlan();
       };
       block.append(label);
@@ -303,10 +318,10 @@
     clearSnapshot();
     if(!open) return;
     snapshot=window.RedactUI.exportSnapshot();
-    if(!snapshot) {status('Для выгрузки в XLSX загрузите книгу Excel и дождитесь предпросмотра.');return;}
+    if(!snapshot) {status('Загрузите файл Excel или CSV и дождитесь предпросмотра.');return;}
     selected.clear();
-    for(const {worksheet,included} of snapshot.sheets)
-      if(included && worksheet.state==='visible' && selection.get(worksheet.id)!==false) selected.add(worksheet.id);
+    for(const {id,visible,included} of snapshot.sheets)
+      if(included && visible && selection.get(id)!==false) selected.add(id);
     renderSheets();renderPlan();show('safeReview',true);
   }
   exportButton.onclick=()=>{
@@ -364,7 +379,7 @@
     const button=event.target.closest('button[data-op]');
     if(!button) return;
     const {op,sheet,value}=button.dataset, id=Number(sheet);
-    const {state}=snapshot.sheets.find(({worksheet})=>worksheet.id===id);
+    const {state}=snapshot.sheets.find(entry=>entry.id===id);
     if(op==='expand') {
       expanded=expanded===value?'':value;cellPage=0;renderReview();return;
     }
@@ -402,8 +417,8 @@
     const sheets=ui.profileSheets(), file=ui.sourceFile();
     if(!sheets.length || (!selection.size&&!rangeTexts.size&&!rules.size)) return;
     if(invalidRanges.size) throw Error('Исправьте диапазоны выгрузки для ИИ.');
-    const settings=await Promise.all(sheets.map(async ({state,worksheet})=>{
-      const id=worksheet.id, rule=rules.get(id);
+    const settings=await Promise.all(sheets.map(async ({state,id})=>{
+      const rule=rules.get(id);
       const output={selected:selection.get(id),range:rangeTexts.get(id),
         columns:[...(rule?.columns||[])],headers:[...(rule?.headers||[])],cells:[...(rule?.cells||[])]};
       output.layout=await layoutDigest(state);
@@ -418,7 +433,7 @@
     $('safeProfileInfo').textContent='';
     if(!profile) {if(open) startReview();return;}
     if(profile.version!==1||!Array.isArray(profile.sheets)||profile.sheets.length!==sheets.length) {
-      $('safeProfileInfo').textContent='Настройки для ИИ пропущены: структура книги или версия профиля отличается.';
+      $('safeProfileInfo').textContent='Настройки для ИИ пропущены: структура исходного файла или версия профиля отличается.';
       if(open) startReview();
       return;
     }
@@ -426,10 +441,9 @@
     const exact=Boolean(profile.source && file && profile.source===await digest(await file.arrayBuffer()));
     if(revision!==profileRevision||file!==ui.sourceFile()) return;
     let skipped=0, skippedCells=0;
-    for(const [index,{worksheet}] of sheets.entries()) {
+    for(const [index,{id}] of sheets.entries()) {
       const item=profile.sheets[index];
       if(item?.layout!==layouts[index]) {skipped++;continue;}
-      const id=worksheet.id;
       const rule=ruleFor(id);
       if(typeof item.selected==='boolean') selection.set(id,item.selected);
       if(typeof item.range==='string') {
@@ -471,7 +485,7 @@
     const turn=revision, prepared=plan;
     const secrets=$('safeSecrets').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
     const password=$('safePassword').value;
-    preparing=true;sync();status('Проверяем готовый XLSX…');
+    preparing=true;sync();status('Проверяем готовый файл .xlsx…');
     try {
       const bytes=await SafeXlsx.write(prepared.approved);
       await SafeXlsx.verify(bytes,prepared.approved,secrets,[...prepared.originals.keys()],prepared.transformedDates);
@@ -481,7 +495,7 @@
       if(turn!==revision) return;
       exported={bytes,key,baseName:ui.baseName()};
       $('safeSave').disabled=$('safeSaveKey').disabled=false;
-      status('Проверка пройдена. Скачайте XLSX и отдельный ключ.');
+      status('Проверка пройдена. Скачайте файл .xlsx и отдельный ключ.');
     } catch(error) {
       if(turn===revision) showVerificationError(error,prepared);
     } finally {

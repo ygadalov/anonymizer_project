@@ -161,49 +161,92 @@
 
   // ---------- CSV ----------
   function detectDelimiter(text) {
-    const lines = text.split(/\r?\n/, 20);
-    let best = ',', bestScore = -1;
-    for (const d of [';', ',', '\t', '|']) {
-      const counts = lines.map(l => l.split(d).length - 1).filter(n => n > 0);
-      const score = counts.length ? counts.reduce((a, b) => a + b, 0) / lines.length : 0;
-      if (score > bestScore) { bestScore = score; best = d; }
+    let best = ',', bestScore = 0, bestWidth = 0;
+    for (const delimiter of [';', ',', '\t', '|']) {
+      const widths = new Map();
+      let width = 0, records = 0, quoted = false, started = false, hasData = false;
+      const endRecord = () => {
+        if (hasData) {
+          records++;
+          if (width) widths.set(width, (widths.get(width) || 0) + 1);
+        }
+        width = 0; started = false; hasData = false;
+      };
+      for (let i = 0; i < text.length && records < 20; i++) {
+        const ch = text[i];
+        if (quoted) {
+          if (ch === '"') {
+            if (text[i + 1] === '"') i++;
+            else quoted = false;
+          }
+        } else if (ch === '"' && !started) {
+          quoted = true; started = true; hasData = true;
+        } else if (ch === delimiter) {
+          width++; started = false; hasData = true;
+        } else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          endRecord();
+        } else {
+          started = true; hasData = true;
+        }
+      }
+      if (records < 20) endRecord();
+      for (const [columns, count] of widths) {
+        const score = count / records;
+        if (score > bestScore || (score === bestScore && columns > bestWidth)) {
+          best = delimiter; bestScore = score; bestWidth = columns;
+        }
+      }
     }
     return best;
   }
-  function parseCsv(text) {
+  function readCsvRecords(text, delim, strict = false) {
     limits().checkFile(new TextEncoder().encode(text).byteLength);
     let fieldCount = 0;
-    const pushField = () => { if (++fieldCount > limits().LIMITS.cells || row.length >= limits().LIMITS.cols) throw new Error('CSV содержит слишком много ячеек или столбцов. Разделите файл.'); row.push({ s: field, quoted }); };
+    const pushField = () => { if (++fieldCount > limits().LIMITS.cells || row.length >= limits().LIMITS.cols) throw new Error('CSV содержит слишком много ячеек или столбцов. Разделите файл.'); row.push(field); };
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    const delim = detectDelimiter(text);
+    delim ??= detectDelimiter(text);
     const out = [];
-    let row = [], field = '', q = false, quoted = false;
+    let row = [], field = '', q = false, quoted = false, closed = false;
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
       if (q) {
-        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        if (ch === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; }
+          else { q = false; closed = true; }
+        }
         else field += ch;
-      } else if (ch === '"' && field === '') { q = true; quoted = true; }
-      else if (ch === delim) { pushField(); field = ''; quoted = false; }
+      } else if (ch === '"' && field === '' && !closed) { q = true; quoted = true; }
+      else if (ch === delim) { pushField(); field = ''; quoted = closed = false; }
       else if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && text[i + 1] === '\n') i++;
-        pushField(); if (out.length >= limits().LIMITS.rows) throw new Error('В CSV слишком много строк.'); out.push(row); row = []; field = ''; quoted = false;
-      } else field += ch;
+        pushField(); if (out.length >= limits().LIMITS.rows) throw new Error('В CSV слишком много строк.'); out.push(row); row = []; field = ''; quoted = closed = false;
+      } else {
+        if (strict && (closed || ch === '"')) throw new Error('Некорректные кавычки в CSV.');
+        field += ch;
+      }
     }
-    if (field !== '' || row.length) { pushField(); if (out.length >= limits().LIMITS.rows) throw new Error('В CSV слишком много строк.'); out.push(row); }
+    if (q) throw new Error('В CSV есть незакрытое поле в кавычках.');
+    if (field !== '' || quoted || row.length) { pushField(); if (out.length >= limits().LIMITS.rows) throw new Error('В CSV слишком много строк.'); out.push(row); }
+    return { records: out, delim };
+  }
+  function parseCsv(text) {
+    const { records: out, delim } = readCsvRecords(text);
     // Числа «1234,56» / «1234.56» превращаем в number, запоминаем десятичный разделитель
-    let decSep = delim === ',' ? ',' : null;
+    let decSep = null;
     const maxCol = out.reduce((n, r) => Math.max(n, r.length), 1);
     limits().checkGrid(out.length, maxCol);
     const rows = [null];
     for (const r of out) {
       const arr = new Array(maxCol + 1).fill(null);
-      r.forEach((cell, i) => {
-        const s = cell.s;
+      r.forEach((s, i) => {
         if (s === '') return;
         const m = /^(-?\d+)(?:([.,])(\d+))?$/.exec(s.trim());
-        if (m && !(m[1].replace('-', '').length > 1 && m[1].replace('-', '')[0] === '0' && !m[2])) {
-          if (m[2]) { if (!decSep) decSep = m[2]; if (m[2] !== decSep) { arr[i + 1] = { v: s }; return; } }
+        // Сохраняем идентификаторы до преобразования. В Excel доступны 15 значащих цифр.
+        const integer = m?.[1].replace('-', '');
+        const significant = m ? (integer + (m[3] || '')).replace(/^0+/, '') : '';
+        if (m && significant.length <= 15 && !(/^0\d/.test(integer) && !m[2])) {
+          if (m[2] && !decSep) decSep = m[2];
           arr[i + 1] = { v: Number(m[1] + (m[3] ? '.' + m[3] : '')), num: true };
         } else arr[i + 1] = { v: s };
       });
@@ -211,8 +254,7 @@
     }
     return { grid: { rows, maxRow: rows.length - 1, maxCol }, delim, decSep: decSep || '.' };
   }
-  function gridToCsv(grid, changes, delim, decSep, { safe = false } = {}) {
-    const lines = [];
+  function* csvRows(grid, changes, decSep, safe) {
     for (let r = 1; r <= grid.maxRow; r++) {
       const cells = [];
       let last = 0;
@@ -220,17 +262,43 @@
       for (let c = 1; c <= last; c++) {
         const key = r + ':' + c;
         let v = changes.has(key) ? changes.get(key) : (grid.rows[r][c] ? grid.rows[r][c].v : null);
-        if (v === null || v === undefined) { cells.push(''); continue; }
-        const protect = safe && csvInjectionRisk(v);
-        if (typeof v === 'number') v = String(v).replace('.', decSep);
-        else if (isDate(v)) v = v.toISOString().slice(0, 10);
-        v = (protect ? "'" : '') + String(v);
-        if (v.includes(delim) || /["\r\n]/.test(v)) v = '"' + v.replace(/"/g, '""') + '"';
-        cells.push(v);
+        const numeric = typeof v === 'number';
+        if (numeric && !Number.isFinite(v)) throw new Error('Неконечное число в CSV, ячейка ' + colLetter(c) + r + '.');
+        const text = numeric ? String(v).replace('.', decSep) :
+          isDate(v) ? v.toISOString().slice(0, 10) :
+          (safe && csvInjectionRisk(v) ? "'" : '') + String(v ?? '');
+        cells.push({ text, numeric });
       }
-      lines.push(cells.join(delim));
+      yield cells.length ? cells : [{ text: '', numeric: false }];
     }
-    return '﻿' + lines.join('\r\n') + '\r\n';
+  }
+  function gridToCsv(grid, changes, delim, decSep, { safe = false } = {}) {
+    const lines = Array.from(csvRows(grid, changes, decSep, safe), cells => cells.map(({ text }) =>
+      text.includes(delim) || /[;,|\t"\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
+    ).join(delim));
+    return '﻿' + (lines.length ? lines.join('\r\n') + '\r\n' : '');
+  }
+  function verifyCsv(text, grid, changes, delim, decSep) {
+    const { records } = readCsvRecords(text, delim, true);
+    if (records.length !== grid.maxRow) throw new Error('Проверка CSV выявила другое количество строк.');
+    let row = 0;
+    for (const expected of csvRows(grid, changes, decSep, true)) {
+      const actual = records[row++];
+      if (actual.length !== expected.length) throw new Error('Проверка CSV выявила другое количество полей в строке ' + row + '.');
+      for (let c = 0; c < expected.length; c++) {
+        const value = actual[c];
+        if (value !== expected[c].text || (!expected[c].numeric && csvInjectionRisk(value))) {
+          throw new Error('Проверка CSV не пройдена в ячейке ' + colLetter(c + 1) + row + '.');
+        }
+      }
+    }
+  }
+  async function verifiedCsvBlob(grid, changes, delim, decSep) {
+    const blob = new Blob([gridToCsv(grid, changes, delim, decSep, { safe: true })], { type: 'text/csv;charset=utf-8' });
+    limits().checkFile(blob.size);
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(await blob.arrayBuffer());
+    verifyCsv(text, grid, changes, delim, decSep);
+    return blob;
   }
 
   // ---------- Анализ структуры ----------
@@ -1241,7 +1309,9 @@
 
   // CSV не имеет типа ячейки: Excel может выполнить строку как формулу даже в кавычках.
   function csvInjectionRisk(value) {
-    return typeof value === 'string' && (/^[\t\r\n]/.test(value) || /^[\s\u0000-\u001f\u007f-\u009f]*[=+\-@]/.test(value));
+    if (typeof value !== 'string') return false;
+    const normalized = value.normalize('NFKC');
+    return /^[\s\p{Cc}\p{Cf}]*[=+\-@\t\r\n]/u.test(normalized);
   }
 
   function valuesOnlyGrid(grid) {
@@ -1349,7 +1419,7 @@
     transformBook, buildKeyBook, groupName, buildKey, legacyKeyFromRows, encryptKey, decryptKey, prepareRestore, matchKeyColumn, defaultRestoreAction, restoreTransform,
     REVERSE_OF, RESTORE_ACTIONS, RESTORE_HINTS,
     plural, cyrb128, makeRng, randomSeed, factorFromSeed, shiftFromSeed,
-    parseTextDate, formatTextDate, gridFromWorksheet, parseCsv, gridToCsv, csvInjectionRisk, valuesOnlyGrid, workbookRisks, prepareExternalWorkbook,
+    parseTextDate, formatTextDate, gridFromWorksheet, parseCsv, gridToCsv, verifyCsv, verifiedCsvBlob, csvInjectionRisk, valuesOnlyGrid, workbookRisks, prepareExternalWorkbook,
     detectHeaderRow, analyze, suggest, suggestAll, isMoneyColumn, externalColumns, transform, applyToWorksheet, clearWorkbookMeta, clearNotes, repairXlsx, normalizeFontBooleans, headerFooterText, clearHeaderFooter,
     splitLegalForm, METHODS, METHOD_HINTS, IRREVERSIBLE, TYPE_NAMES, DICT_METHODS, colLetter, isDate,
   };

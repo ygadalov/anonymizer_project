@@ -23,34 +23,48 @@ const SafePlan = (() => {
     return {start,end};
   }
 
+  function eachInputRow(entry, visit) {
+    const {worksheet,state}=entry;
+    if(worksheet) {
+      worksheet.eachRow((row,r)=>{
+        if(!row.hidden) visit(r, callback=>row.eachCell((cell,c)=>callback(c,cell)));
+      });
+    } else {
+      const {rows}=state.grid;
+      for(let r=1;r<rows.length;r++) {
+        visit(r, callback=>rows[r].forEach((value,c)=>{ if(value) callback(c); }));
+      }
+    }
+  }
+
   function build(snapshot, selected, ranges=new Map(), rules=new Map()) {
     const sheets=[], records=[], retained=[], formulas=[], unsupported=[], originals=new Map();
     const headers=[], excluded=[];
     const transformedDates=new Map();
     for(const entry of snapshot.sheets) {
-      const {state:st,worksheet:ws,changes}=entry;
-      if(ws.state!=='visible' || !selected.has(ws.id)) continue;
-      const range=ranges.get(ws.id);
-      const rule=rules.get(ws.id);
+      const {state:st,worksheet:ws,changes,id:sheetId,visible}=entry;
+      if(!visible || !selected.has(sheetId)) continue;
+      const range=ranges.get(sheetId);
+      const rule=rules.get(sheetId);
       const outputName='Лист '+(sheets.length+1), cells=[], original=[], groups=new Map();
       const names=new Map(st.an.columns.map(col=>[col.c,col.name]));
       const dateCells=new Set();
       let outputRow=0;
-      ws.eachRow((row,r)=>{
-        if(row.hidden || (range && (r<range.start.r || r>range.end.r))) return;
+      eachInputRow(entry,(r,eachCell)=>{
+        if(range && (r<range.start.r || r>range.end.r)) return;
         const rowValues=[];
-        row.eachCell(cell=>{
-          const c=cell.col, address=cell.address, column=address.replace(/\d+$/,'');
-          if((range && (c<range.start.c || c>range.end.c)) || ws.getColumn(c).hidden || (cell.isMerged && cell.master!==cell) ||
+        eachCell((c,cell)=>{
+          if((range && (c<range.start.c || c>range.end.c)) || ws?.getColumn(c).hidden || (cell?.isMerged && cell.master!==cell) ||
             (st.mode==='table' && r<st.an.headerRow)) return;
+          const column=window.Anon.colLetter(c), address=column+r;
           const source=st.grid.rows[r]?.[c];
-          const location={sheet:st.name,sheetId:ws.id,address,column};
-          if(source?.f || cell.formula!==undefined) {formulas.push(location);return;}
+          const location={sheet:st.name,sheetId,address,column};
+          if(source?.f || cell?.formula!==undefined) {formulas.push(location);return;}
           const raw=source?.v ?? null;
           const before=scalar(raw);
           const id=r+':'+c;
           let after=scalar(changes.has(id)?changes.get(id):raw);
-          if(!before || !after || (!source && cell.value!=null)) {unsupported.push(location);return;}
+          if(!before || !after || (!source && cell?.value!=null)) {unsupported.push(location);return;}
           if(after.type==='blank') return;
           if(rule?.columns.has(column) || rule?.cells.has(address)) {
             excluded.push({...location,byColumn:rule.columns.has(column)});
@@ -82,7 +96,7 @@ const SafePlan = (() => {
           if(changedDate) dateCells.add(output);
           if(unchanged) {
             const key=c+':'+before.type+':'+kind;
-            if(!groups.has(key)) groups.set(key,{sheet:st.name,sheetId:ws.id,column,
+            if(!groups.has(key)) groups.set(key,{sheet:st.name,sheetId,column,
               name:st.mode==='table'?names.get(c):null,type:before.type,kind,count:0,examples:[],addresses:[]});
             const group=groups.get(key);
             group.count++;

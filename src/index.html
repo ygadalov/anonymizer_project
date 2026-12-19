@@ -74,7 +74,7 @@
   </div>
 
   <div class="tabs" role="tablist" aria-label="Режим">
-    <button class="tab" role="tab" id="tabRedact" aria-selected="true" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Таблица Excel</button>
+    <button class="tab" role="tab" id="tabRedact" aria-selected="true" aria-controls="modeRedact" title="Обезличивание таблиц: .xlsx, .xls и .csv"><svg class="i i20" aria-hidden="true"><use href="#i-file-spreadsheet"></use></svg>Таблица Excel / CSV</button>
     <button class="tab" role="tab" id="tabDoc" aria-selected="false" aria-controls="modeDoc" title="Обезличивание документов .docx"><svg class="i i20" aria-hidden="true"><use href="#i-file-text"></use></svg>Документ Word</button>
     <button class="tab" role="tab" id="tabRestore" aria-selected="false" aria-controls="modeRestore"><svg class="i i20" aria-hidden="true"><use href="#i-undo-2"></use></svg>Восстановить по ключу</button>
   </div>
@@ -106,8 +106,8 @@
   <section class="card hidden" id="step2">
     <h2 class="h2 step"><span class="num">2</span>Столбцы и методы</h2>
     <div class="row-controls">
-      <label class="field-inline"><span class="caption">Лист</span><select id="sheet"></select></label>
-      <div class="field-inline"><span class="caption label-row">Вид листа<button class="info-tip" type="button" aria-label="О виде листа"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip" id="sheetModeTip"></span></button></span>
+      <label class="field-inline workbook-only"><span class="caption">Лист</span><select id="sheet"></select></label>
+      <div class="field-inline workbook-only"><span class="caption label-row">Вид листа<button class="info-tip" type="button" aria-label="О виде листа"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip" id="sheetModeTip"></span></button></span>
         <span class="seg" role="radiogroup" aria-label="Вид листа">
           <label><input type="radio" name="sheetMode" value="table" checked><span>Таблица со столбцами</span></label>
           <label><input type="radio" name="sheetMode" value="free"><span>Свободный лист</span></label>
@@ -118,7 +118,7 @@
     <div class="small muted table-only" id="rowsInfo"></div>
     <div class="row-controls toolbar table-only">
       <button class="btn secondary" id="btnAuto" title="Подобрать методы по названиям столбцов"><svg class="i i20" aria-hidden="true"><use href="#i-wand-sparkles"></use></svg>Подобрать методы</button>
-      <button class="btn secondary" id="btnAll" title="Задать метод каждому столбцу этого листа: по названию, а остальным — по типу данных. Только методы, которые восстанавливаются по ключу; нужное иначе можно изменить вручную"><svg class="i i20" aria-hidden="true"><use href="#i-eye-off"></use></svg>Обезличить все</button>
+      <button class="btn secondary" id="btnAll" title="Задать метод каждому столбцу таблицы: по названию, а остальным — по типу данных. Только методы, которые восстанавливаются по ключу; нужное иначе можно изменить вручную"><svg class="i i20" aria-hidden="true"><use href="#i-eye-off"></use></svg>Обезличить все</button>
       <button class="btn secondary" id="btnReset"><svg class="i i20" aria-hidden="true"><use href="#i-rotate-ccw"></use></svg>Сбросить методы</button>
       <span class="spacer"></span>
       <button class="btn ghost" id="btnSaveProfile" title="Методы по столбцам, лист, строка заголовков и флажки — чтобы в следующий раз не настраивать заново"><svg class="i i20" aria-hidden="true"><use href="#i-save"></use></svg>Сохранить настройки</button>
@@ -180,10 +180,10 @@
     </div>
     <div class="checks">
       <label class="chk"><input type="checkbox" id="keepForm" checked> Оставлять форму организации в названиях (ООО, АО, ИП)</label>
-      <label class="chk"><input type="checkbox" id="clearMeta" checked> Очистить свойства файла (автор, компания)</label>
-      <label class="chk"><input type="checkbox" id="clearNotes" checked> Удалить примечания ячеек</label>
-      <label class="chk"><input type="checkbox" id="clearHF" checked> Очистить колонтитулы</label>
-      <label class="chk"><input type="checkbox" id="dropUnused" checked> Удалять из результата листы, которые не обезличиваются<button class="info-tip" type="button" aria-label="Подробнее"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Если выключить, листы без выбранных методов попадут в результат как есть — вместе с исходными данными</span></button></label>
+      <label class="chk workbook-only"><input type="checkbox" id="clearMeta" checked> Очистить свойства файла (автор, компания)</label>
+      <label class="chk workbook-only"><input type="checkbox" id="clearNotes" checked> Удалить примечания ячеек</label>
+      <label class="chk workbook-only"><input type="checkbox" id="clearHF" checked> Очистить колонтитулы</label>
+      <label class="chk workbook-only"><input type="checkbox" id="dropUnused" checked> Удалять из результата листы, которые не обезличиваются<button class="info-tip" type="button" aria-label="Подробнее"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Если выключить, листы без выбранных методов попадут в результат как есть — вместе с исходными данными</span></button></label>
     </div>
   </section>
 
@@ -194,9 +194,9 @@
       <button class="btn secondary" id="btnPreview"><svg class="i i20" aria-hidden="true"><use href="#i-eye"></use></svg>Обновить предпросмотр</button>
       <div class="seg hidden" id="previewViews" aria-label="Вид предпросмотра">
         <label><input type="radio" name="previewView" value="shared" checked><span>После обезличивания</span></label>
-        <label><input type="radio" name="previewView" value="export"><span>XLSX для ИИ</span></label>
+        <label><input type="radio" name="previewView" value="export"><span>Выгрузка для ИИ</span></label>
       </div>
-      <select class="hidden" id="previewExportSheet" aria-label="Лист XLSX для ИИ"></select>
+      <select class="hidden" id="previewExportSheet" aria-label="Лист выгрузки для ИИ"></select>
     </div>
     <div id="previewStats" class="small muted"></div>
     <div id="legend" class="legend small muted hidden">
@@ -213,7 +213,7 @@
     </div>
     <div id="warnings"></div>
     <div class="row-controls toolbar">
-      <button class="btn secondary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать внутренний файл</button>
+      <button class="btn secondary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg><span id="internalDownloadLabel">Скачать внутренний файл</span></button>
       <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа</button>
       <button class="btn ghost" id="btnPrepareAI" type="button" aria-controls="modeSafe" aria-expanded="false"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Скачать для ИИ</button>
     </div>
@@ -352,7 +352,7 @@
             <span class="small muted">.xlsx, .xlsm, .xls, .csv или .docx</span>
           </label>
           <div id="rFileInfo" class="small file-info"></div>
-          <p id="rAIFileHint" class="small muted hidden">Выберите исходную выгрузку XLSX, скачанную из Redact. Файл должен совпадать с ней побайтно.</p>
+          <p id="rAIFileHint" class="small muted hidden">Выберите неизменённую выгрузку .xlsx, скачанную из Redact. Файл должен совпадать с ней побайтно.</p>
         </div>
         <div>
           <div class="caption muted label-above">Ключ соответствий</div>
@@ -397,17 +397,17 @@
     </section>
 
     <section class="card hidden" id="rAIResult" aria-labelledby="rAIResultHeading">
-      <h2 class="h2 step" id="rAIResultHeading"><span class="num" id="rAIResultStep">2</span>Результат восстановления XLSX для ИИ</h2>
+      <h2 class="h2 step" id="rAIResultHeading"><span class="num" id="rAIResultStep">2</span>Результат восстановления файла для ИИ</h2>
       <p class="small muted" id="rAIResultInfo"></p>
-      <button class="btn primary" type="button" id="rAIDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать восстановленный XLSX</button>
+      <button class="btn primary" type="button" id="rAIDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Скачать восстановленный .xlsx</button>
     </section>
 
     <section class="card hidden" id="r2">
       <h2 class="h2 step"><span class="num">2</span>Что восстанавливать</h2>
       <div class="row-controls">
-        <label class="field-inline"><span class="caption">Лист</span><select id="rSheet"></select></label>
+        <label class="field-inline workbook-only"><span class="caption">Лист</span><select id="rSheet"></select></label>
         <label class="field-inline"><span class="caption">Строка заголовков</span><input type="number" id="rHeaderRow" min="1" step="1"></label>
-        <label class="chk"><input type="checkbox" id="rOtherSheets" checked> Вернуть названия и коды на остальных листах</label>
+        <label class="chk workbook-only"><input type="checkbox" id="rOtherSheets" checked> Вернуть названия и коды на остальных листах</label>
       </div>
       <div class="small muted" id="rRowsInfo"></div>
       <div class="table-scroll">
@@ -425,7 +425,7 @@
       <div class="row-controls toolbar">
         <span class="small muted" id="rStats"></span>
         <span class="spacer"></span>
-        <button class="btn primary" id="btnRestore"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg>Восстановить и скачать</button>
+        <button class="btn primary" id="btnRestore"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg><span id="restoreDownloadLabel">Восстановить и скачать</span></button>
       </div>
       <div class="legend small muted">
         <span class="item"><span class="rv rv-token">замена</span>значение в файле</span>

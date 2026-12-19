@@ -1,10 +1,12 @@
 """Offline regression for the shared preview, both exporters and exact recovery."""
 import json
 import os
+import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
+version = re.search(r"ANON_VERSION\s*=\s*'([\d.]+)'", (root / "src/version.js").read_text(encoding="utf-8"))[1]
 password = "local synthetic password"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
@@ -13,7 +15,7 @@ with sync_playwright() as pw:
     requests, errors = [], []
     page.on("request", lambda r: requests.append(r.url))
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto((root / "dist/Redact_v6.4.html").as_uri())
+    page.goto((root / f"dist/Redact_v{version}.html").as_uri())
 
     def upload(selector, name, data):
         page.locator(selector).set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=data))
@@ -133,9 +135,15 @@ with sync_playwright() as pw:
     review_tab("data")
     assert "C2" not in review.inner_text()
     assert "G3" in review.inner_text()
+    confirmation_hint=page.locator("#safeConfirmationHint")
+    assert confirmation_hint.is_visible()
+    assert "включение исходных значений и исключение перечисленных ячеек" in confirmation_hint.inner_text()
     page.locator("#safeKeepConfirm").check()
     assert page.locator("#safeBuild").is_disabled()
+    assert "включение исходных значений" not in confirmation_hint.inner_text()
+    assert "исключение перечисленных ячеек" in confirmation_hint.inner_text()
     page.locator("#safeExcludeConfirm").check()
+    assert confirmation_hint.is_hidden()
     page.locator("#safePassword").fill("A1234567890123")
     page.locator("#safeBuild").click()
     page.wait_for_function("document.querySelector('#aiExportStatus').textContent.includes('от 15 символов')")
@@ -205,7 +213,7 @@ with sync_playwright() as pw:
     note_row.get_by_role("checkbox",name="Исключить G3",exact=True).check()
     note_row.get_by_role("button",name="Исключить отмеченные").click()
     review_tab("total")
-    review.locator("tr").filter(has_text="D918").get_by_role("button",name="Исключить из XLSX").click()
+    review.locator("tr").filter(has_text="D918").get_by_role("button",name="Исключить из выгрузки").click()
     assert not page.locator("#safeKeepConfirm").is_checked()
     review_tab("excluded")
     assert "G3" in review.inner_text() and "D918" in review.inner_text()
@@ -287,7 +295,7 @@ with sync_playwright() as pw:
     page.locator("#tabRestore").click()
     assert page.locator("#rPassRow").is_hidden()
     upload("#rKey","ДЗ_30.09.2026_KEY_AI.redactkey",key)
-    page.get_by_text("XLSX для ИИ · зашифрован паролем",exact=True).wait_for()
+    page.get_by_text(".xlsx для ИИ · зашифрован паролем",exact=True).wait_for()
     assert page.locator("#rPassRow").is_hidden()
     assert page.locator("#btnRClear").is_visible()
     upload("#rFile","wrong.csv",b"data\n123")
@@ -574,6 +582,53 @@ with sync_playwright() as pw:
     review_tab("excluded")
     assert not review.locator('tr').filter(has_text="G3").count()
 
+    csv='Код,Внешний номер,Сумма,Текст,Контрагент\n000123,123456789012345678,-12.5,"Первая строка\nВторая, ""в кавычках""",ООО «Маяк Синтетический»\n000124,123456789012345679,0.25,=1+1,ООО «Маяк Синтетический»\n'
+    upload("#file","sample.csv",csv.encode())
+    page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('sample.csv')")
+    page.locator("#btnReset").click()
+    company=page.locator('#colsTable tr[data-c="5"]')
+    company.locator('select[data-k="type"]').select_option("text")
+    company.locator('select[data-k="method"]').select_option("fake")
+    page.locator("#btnPrepareAI").click()
+    page.locator("#safeReview").wait_for()
+    panel=page.locator("#modeSafe")
+    assert "Исходный файл в формате .csv." in panel.inner_text()
+    assert "соберёт файл .xlsx" in panel.inner_text()
+    assert "Скрытые строки и столбцы" not in panel.inner_text()
+    assert page.get_by_placeholder("Весь CSV").is_visible()
+    assert page.locator("#safeScope").inner_text().startswith("Ячеек в выгрузке:")
+    assert page.locator("#safeSave").inner_text()=="Скачать файл для ИИ"
+    page.locator('label:has(input[name=previewView][value=export])').click()
+    assert "123456789012345678" in page.locator("#previewTable").inner_text()
+    assert not page.locator("#previewExportSheet").is_visible()
+    page.locator("#safePassword").fill(password)
+    assert page.locator("#safeBuild").is_disabled()
+    assert "включение исходных значений" in confirmation_hint.inner_text()
+    page.locator("#safeKeepConfirm").check()
+    assert confirmation_hint.is_hidden()
+    assert page.locator("#safeBuild").is_enabled()
+    page.locator("#safeBuild").click()
+    csv_export=saved("#safeSave","sample_redact_AI.xlsx")
+    csv_key=saved("#safeSaveKey","sample_KEY_AI.redactkey")
+    with ZipFile(BytesIO(csv_export)) as archive:
+        xml=archive.read("xl/worksheets/sheet1.xml").decode()
+        assert '<c r="A2" t="inlineStr"><is><t xml:space="preserve">000123</t>' in xml
+        assert '<c r="B2" t="inlineStr"><is><t xml:space="preserve">123456789012345678</t>' in xml
+        assert '<c r="C2" t="n"><v>-12.5</v>' in xml and '<c r="C3" t="n"><v>0.25</v>' in xml
+        assert 'Первая строка\nВторая, "в кавычках"' in xml and '=1+1' in xml and '<f>' not in xml
+        assert 'Маяк Синтетический' not in xml
+    page.locator("#tabRestore").click()
+    upload("#rFile","sample_redact_AI.xlsx",csv_export)
+    upload("#rKey","sample_KEY_AI.redactkey",csv_key)
+    page.locator("#rPass").fill(password)
+    page.locator("#btnUnlock").click()
+    csv_restore=saved("#rAIDownload")
+    restored_csv=page.evaluate("""async raw=>{
+      const book=new ExcelJS.Workbook(); await book.xlsx.load(Uint8Array.from(raw));
+      const sheet=book.getWorksheet('CSV');
+      return sheet.getRow(2).values.slice(1);
+    }""",list(csv_restore))
+    assert restored_csv==["000123","123456789012345678",-12.5,'Первая строка\nВторая, "в кавычках"',"ООО «Маяк Синтетический»"]
     assert not errors,errors
     assert not any(url.startswith(('https:','http:')) for url in requests),requests
     print("Offline parity, totals, OOXML verification, protected restoration and legacy key passed")

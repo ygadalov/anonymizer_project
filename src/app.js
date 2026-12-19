@@ -229,7 +229,9 @@
     // вид листа: таблица со столбцами или свободный лист (для CSV — только таблица)
     const free = st.mode === 'free';
     document.querySelector(`input[name=sheetMode][value=${free ? 'free' : 'table'}]`).checked = true;
-    document.querySelector('#step2 .seg').closest('.field-inline').classList.toggle('hidden', S.kind !== 'xlsx');
+    const csv = S.kind === 'csv';
+    $('modeRedact').classList.toggle('csv-source', csv);
+    $('internalDownloadLabel').textContent = csv ? 'Скачать внутренний .csv' : 'Скачать внутренний файл';
     $('step2').classList.toggle('free', free);
     $('sheetModeTip').innerHTML = free
       ? '<b>Свободный лист</b> — для листа, где таблицы разбросаны, есть заголовки, подписи и выводы (например, источник для презентации). Redact проверяет каждую ячейку, как текст документа Word: организации, ФИО, ИНН, телефоны, суммы и даты. Названия, обезличенные в столбцах других листов, получают те же замены. По ключу лист восстанавливается целиком.'
@@ -811,7 +813,7 @@
         texts.push(ch.has(k) ? String(ch.get(k)) : cell.v);
       }
       const left = F.findLeft(texts);
-      if (left.length) leaks.push(`Над таблицей${S.sheets.length > 1 ? ` на листе «${st.name}»` : ''} есть текст с данными, которые столбцы не закрывают (например: «${left[0].text.slice(0, 90)}»). Выберите для листа вид «Свободный лист» — тогда Redact проверит каждую ячейку.`);
+      if (left.length) leaks.push(`Над таблицей${S.sheets.length > 1 ? ` на листе «${st.name}»` : ''} есть текст с данными, которые столбцы не закрывают (например: «${left[0].text.slice(0, 90)}»). ${S.kind === 'csv' ? 'Проверьте эти строки перед скачиванием CSV.' : 'Выберите для листа вид «Свободный лист» — тогда Redact проверит каждую ячейку.'}`);
     }
     if (S.kind === 'xlsx') {
       for (const st of resultSheets()) {
@@ -841,7 +843,7 @@
       if (risk.images) leaks.push(`В книге есть изображения (${risk.images}). Redact не распознаёт текст на них: проверьте их отдельно перед любой выгрузкой.`);
     } else {
       const risky = S.grid.rows.some(row => row && row.some(cell => cell && A.csvInjectionRisk(cell.v)));
-      if (risky) leaks.push('В CSV есть строки, которые Excel может выполнить как формулы. Кавычки CSV от этого не защищают. «Для внешней передачи» добавляет к таким строкам апостроф.');
+      if (risky) leaks.push('При скачивании CSV Redact добавит апостроф к текстовым значениям, которые Excel может прочитать как формулы.');
     }
     const notice = (cls, ic, title, items) => items.length
       ? `<div class="notice ${cls}"><div class="notice-title">${icon(ic, 'i i20')}${title}</div><ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
@@ -866,8 +868,9 @@
   // opt.clean — что очистить (свойства, примечания, колонтитулы); suffix — окончание имени файла
   async function writeResult(result, { keep, clean, suffix, external = false, revision=generation }) {
     if (S.kind === 'csv') {
-      const text = A.gridToCsv(S.grid, result.bySheet[S.sheets[0].name].changes, S.csv.delim, S.csv.decSep, { safe: external });
-      download(new Blob([text], { type: 'text/csv;charset=utf-8' }), baseName() + suffix + '.csv');
+      const blob = await A.verifiedCsvBlob(S.grid, result.bySheet[S.sheets[0].name].changes, S.csv.delim, S.csv.decSep);
+      if(revision!==generation) return false;
+      download(blob, baseName() + suffix + '.csv');
       return;
     }
     // Пишем в свежую копию исходной книги — так сохраняется всё оформление
@@ -933,8 +936,8 @@
       'Секретная фраза, коэффициент для сумм и сдвиг дат — одноразовые: они нигде не показываются и не сохраняются. Псевдонимы будут другими, чем в файлах с вашей фразой.',
       scaled.length ? `Суммы, оставленные на шаге 2 как есть, тоже будут умножены: ${listOf(scaled)}.` : null,
       shifted.length ? `Даты, оставленные на шаге 2 как есть, тоже будут сдвинуты: ${listOf(shifted)}.` : null,
-      'Свойства файла, примечания и колонтитулы очищаются, листы без методов удаляются.',
-      S.kind === 'xlsx' ? 'Скрытые листы удаляются. Формулы заменяются сохранёнными результатами, к которым применяются выбранные методы. Результаты могли устареть: сначала пересчитайте и сохраните книгу в Excel. Без сохранённого результата выгрузка остановится.' : 'Строки CSV, которые Excel может принять за формулы, получат апостроф в начале. Это меняет текст ячеек.',
+      S.kind === 'xlsx' ? 'Свойства файла, примечания и колонтитулы очищаются, листы без методов удаляются.' : 'Результат сохранится в формате .csv.',
+      S.kind === 'xlsx' ? 'Скрытые листы удаляются. Формулы заменяются сохранёнными результатами, к которым применяются выбранные методы. Результаты могли устареть: сначала пересчитайте и сохраните книгу в Excel. Без сохранённого результата выгрузка остановится.' : 'Текстовые значения CSV, которые Excel может принять за формулы, получат апостроф в начале. Это меняет текст ячеек.',
       S.kind === 'xlsx' ? 'Гиперссылки, именованные диапазоны, проверки данных, условное форматирование и определения таблиц удаляются; значения ячеек сохраняются. Картинки и названия листов проверьте отдельно.' : null,
       leaks ? `В предпросмотре есть предупреждения об утечке (${leaks}) — проверьте их до выгрузки.` : null,
     ].filter(Boolean);
@@ -1043,15 +1046,18 @@
 
   // общие помощники для режима восстановления (restore.js)
   function exportSnapshot() {
-    if(reading||S.kind!=='xlsx'||!S.result) return null;
+    if(reading||!S.result) return null;
     const included=new Set(resultSheets());
-    return {config:snapshotConfig,sheets:profileSheets().map(({state,worksheet})=>({
-      state,worksheet,
-      changes:S.result.bySheet[state.name]?.changes||new Map(),included:included.has(state)
+    return {sourceKind:S.kind,config:snapshotConfig,sheets:profileSheets().map(entry=>({
+      ...entry,
+      changes:S.result.bySheet[entry.state.name]?.changes||new Map(),included:included.has(entry.state)
     }))};
   }
   function profileSheets() {
-    return S.kind==='xlsx'&&S.wb?S.sheets.map(state=>({state,worksheet:S.wb.getWorksheet(state.name)})):[];
+    return S.sheets.map(state=>{
+      const worksheet=S.wb?.getWorksheet(state.name);
+      return {state,worksheet,id:worksheet?.id ?? 1,visible:!worksheet || worksheet.state==='visible'};
+    });
   }
   window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
 })();

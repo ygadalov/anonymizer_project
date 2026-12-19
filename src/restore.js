@@ -81,7 +81,10 @@
   function syncPair() {
     const ai=selectedKey?.kind==='ai';
     $('rAIFileHint').classList.toggle('hidden',!ai);
-    $('rFileCaption').textContent=ai?'Выгрузка XLSX для ИИ':'Файл для восстановления';
+    const csv=selectedFile && ['csv','txt'].includes(ext(selectedFile.name));
+    $('modeRestore').classList.toggle('csv-source',!!csv);
+    $('rFileCaption').textContent=ai?'Выгрузка .xlsx для ИИ':csv?'Файл .csv для восстановления':'Файл для восстановления';
+    $('restoreDownloadLabel').textContent=csv?'Восстановить и скачать .csv':'Восстановить и скачать';
     $('rClearRow').classList.toggle('hidden',!selectedFile&&!selectedKey);
     const mismatched=ai && selectedFile && ext(selectedFile.name)!=='xlsx';
     const encrypted=selectedKey && (ai?!aiRestore:!R.prep);
@@ -205,7 +208,7 @@
           selectedKey={kind:ai?'ai':'internal',envelope:ai?text:key};
           R.keyName=file.name;
           R.keyNotes=[];
-          $('rKeyInfo').innerHTML = `${icon('lock','i i20')}<b>${esc(file.name)}</b><span class="muted">${ai?'XLSX для ИИ':'Внутренний файл'} · зашифрован паролем</span>`;
+          $('rKeyInfo').innerHTML = `${icon('lock','i i20')}<b>${esc(file.name)}</b><span class="muted">${ai?'.xlsx для ИИ':'Внутренний файл'} · зашифрован паролем</span>`;
           syncPair();
           return;
         }
@@ -274,7 +277,7 @@
         });
         if(!isCurrent()) return;
         setupAIRestore(records);
-        $('rKeyInfo').innerHTML=`${icon('lock-open','i i20')}<b>${esc(R.keyName)}</b><span class="muted">XLSX для ИИ · ключ открыт</span>`;
+        $('rKeyInfo').innerHTML=`${icon('lock-open','i i20')}<b>${esc(R.keyName)}</b><span class="muted">.xlsx для ИИ · ключ открыт</span>`;
         pairStatus('');
         syncPair();
       } else {
@@ -288,7 +291,7 @@
       showPassword(false);
     } catch (e) {
       if(isCurrent()) pairStatus(kind==='ai'
-        ?'Не удалось открыть ключ. Проверьте пароль и выберите исходную выгрузку XLSX с её ключом.'
+        ?'Не удалось открыть ключ. Проверьте пароль и выберите исходную выгрузку .xlsx с её ключом.'
         :'Не удалось открыть ключ: '+e.message);
     } finally { if(revision===pairRevision) btn.disabled=false; }
   }
@@ -607,7 +610,9 @@
       const base = R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored';
       let total = R.result.stats.restored;
       if (R.kind === 'csv') {
-        download(new Blob([A.gridToCsv(R.grid, R.result.changes, R.csv.delim, R.csv.decSep)], { type: 'text/csv;charset=utf-8' }), base + '.csv');
+        const blob = await A.verifiedCsvBlob(R.grid, R.result.changes, R.csv.delim, R.csv.decSep);
+        if(revision!==pairRevision) return;
+        download(blob, base + '.csv');
       } else {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(R.buffer);
