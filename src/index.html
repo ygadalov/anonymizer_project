@@ -437,6 +437,20 @@
       <div class="table-scroll"><table class="data preview" id="rPreview"></table></div>
       <div id="rWarnings"></div>
     </section>
+
+    <section class="card hidden" id="rAIReply" aria-labelledby="rAIReplyHeading">
+      <h2 class="h2" id="rAIReplyHeading">Вернуть названия в ответе ИИ</h2>
+      <p class="small muted">Вставьте ответ по выгрузке, для которой создан ключ. Redact локально заменит точные совпадения текстовых псевдонимов. Неоднозначные совпадения останутся в тексте.</p>
+      <label class="field"><span class="caption">Ответ ИИ</span><textarea id="rAIReplyInput" rows="6" spellcheck="false" autocorrect="off" autocomplete="off"></textarea></label>
+      <div class="row-controls">
+        <button class="btn primary" type="button" id="rAIReplyReplace" disabled>Вернуть названия</button>
+        <span class="small muted" id="rAIReplyStatus" role="status"></span>
+      </div>
+      <div class="hidden" id="rAIReplyResult">
+        <label class="field"><span class="caption">Ответ с исходными названиями</span><textarea id="rAIReplyOutput" rows="6" readonly spellcheck="false"></textarea></label>
+        <button class="btn secondary" type="button" id="rAIReplyCopy"><svg class="i i20" aria-hidden="true"><use href="#i-copy"></use></svg>Скопировать ответ</button>
+      </div>
+    </section>
   </div>
 </main>
 

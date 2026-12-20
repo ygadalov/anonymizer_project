@@ -50,6 +50,10 @@ async def main():
   assert await page.locator('#restoreDownloadLabel').inner_text()=='Восстановить и скачать .csv'
   assert not await page.locator('#rSheet').is_visible()
   assert not await page.locator('#rOtherSheets').is_visible()
+  alias=list(csv.reader(StringIO(red),delimiter=';'))[1][0]
+  await page.locator('#rAIReplyInput').fill('Контрагент: '+alias)
+  await page.locator('#rAIReplyReplace').click()
+  assert await page.locator('#rAIReplyOutput').input_value()=='Контрагент: ООО «Вересков»'
   async with page.expect_download() as restored_info:
    await page.locator('#btnRestore').click()
   restored=await restored_info.value; await restored.save_as(artifacts/'restored.csv')

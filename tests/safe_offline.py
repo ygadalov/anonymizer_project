@@ -294,9 +294,11 @@ with sync_playwright() as pw:
 
     page.locator("#tabRestore").click()
     assert page.locator("#rPassRow").is_hidden()
+    assert page.locator("#rAIReply").is_hidden()
     upload("#rKey","ДЗ_30.09.2026_KEY_AI.redactkey",key)
     page.get_by_text(".xlsx для ИИ · зашифрован паролем",exact=True).wait_for()
     assert page.locator("#rPassRow").is_hidden()
+    assert page.locator("#rAIReply").is_hidden()
     assert page.locator("#btnRClear").is_visible()
     upload("#rFile","wrong.csv",b"data\n123")
     page.locator("#rPairStatus").filter(has_text="формате .xlsx").wait_for()
@@ -324,6 +326,37 @@ with sync_playwright() as pw:
     assert page.locator("#rAIOptions").is_visible()
     assert page.locator("#rPassRow").is_hidden() and page.locator("#rPass").input_value()==""
     assert page.locator("#r2").is_hidden() and page.locator("#r3").is_hidden()
+    reply=page.locator("#rAIReply")
+    assert reply.is_visible()
+    assert reply.locator("select").count()==0
+    assert page.locator("#rAIReplyReplace").is_disabled()
+    alias=parity["name"]
+    text=f"У {alias} сумма 1250.\n<em>{alias}</em>; {alias}9; Контрагент 9999."
+    page.locator("#rAIReplyInput").fill(text)
+    page.locator("#rAIReplyReplace").click()
+    restored_text=f"У ООО «Ромашка» сумма 1250.\n<em>ООО «Ромашка»</em>; {alias}9; Контрагент 9999."
+    assert page.locator("#rAIReplyOutput").input_value()==restored_text
+    assert "Заменено вхождений: 2" in page.locator("#rAIReplyStatus").inner_text()
+    page.locator("#rAIReplyCopy").click()
+    page.locator("#toast").filter(has_text="Ответ скопирован").wait_for()
+    clipped=page.evaluate("navigator.clipboard.readText()").replace("\r\n","\n")
+    assert clipped==restored_text, repr(clipped)
+    assert page.evaluate("""() => {
+      const cell=(address,value,published)=>({address,type:'string',publishedType:'string',value,published});
+      const records=[
+        {headerRow:1,methods:{D:{type:'date'}},original:[
+          cell('A1','Исходный заголовок','Нейтральный заголовок'),
+          cell('A2','Компания А','Контрагент 01'),
+          cell('B2','Компания В','Контрагент 02'),
+          cell('D2','1 янв 2026','2 янв 2026')
+        ]},
+        {headerRow:1,original:[
+          cell('B2','Компания Б','Контрагент 01'),
+          cell('C2','Первый проект','Проект 03')
+        ]}
+      ];
+      return SafePlan.restoreReply('Контрагент 01 и Контрагент 02, Проект 03, Нейтральный заголовок, 2 янв 2026',SafePlan.replyDictionary(records));
+    }""")=={"text":"Контрагент 01 и Компания В, Первый проект, Нейтральный заголовок, 2 янв 2026","replaced":2,"ambiguous":1}
     restored=saved("#rAIDownload")
     checked=page.evaluate("""async raw=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(Uint8Array.from(raw));
@@ -364,6 +397,9 @@ with sync_playwright() as pw:
         page.locator("#btnUnlock").click()
         page.wait_for_function("document.querySelector('#rPairStatus').textContent.includes('Проверьте')")
         assert page.locator("#rAIResult").is_hidden() and page.locator("#rAIOptions").is_hidden()
+        assert page.locator("#rAIReply").is_hidden()
+        assert page.locator("#rAIReplyInput").input_value()==""
+        assert page.locator("#rAIReplyOutput").input_value()==""
         assert page.evaluate("window.recoveryWrites")==0
 
     reject_recovery(external,key,"wrong password")
@@ -392,8 +428,23 @@ with sync_playwright() as pw:
     # Real v6.3-style encrypted key through the existing restore UI.
     upload("#rFile","internal.xlsx",internal)
     upload("#rKey","old-format.redactkey",legacy_key)
+    page.locator("#rPass").fill("wrong password")
+    page.locator("#rPass").press("Enter")
+    page.locator("#rPairStatus").filter(has_text="Не удалось открыть ключ").wait_for()
+    assert page.locator("#rAIReply").is_hidden()
     page.locator("#rPass").fill(legacy_password)
     page.locator("#rPass").press("Enter")
+    page.locator("#rAIReply").wait_for()
+    page.locator("#rAIReplyInput").fill(f'Участник: {parity["name"]}. Сумма 1250.')
+    page.locator("#rAIReplyReplace").click()
+    assert page.locator("#rAIReplyOutput").input_value()=="Участник: ООО «Ромашка». Сумма 1250."
+    assert page.evaluate("""() => {
+      const key={dictionaries:[
+        {pairs:[['Название А','Контрагент 01'],['Название В','Контрагент 02'],['12345','54321']]},
+        {pairs:[['Название Б','Контрагент 01']]}
+      ],smartNames:[['Иванов А. Б.','Участник 03']]};
+      return SafePlan.restoreReply('Контрагент 01, Контрагент 02, Участник 03, 54321',SafePlan.internalReplyDictionary(key));
+    }""")=={"text":"Контрагент 01, Название В, Иванов А. Б., 54321","replaced":2,"ambiguous":1}
     legacy_restored=saved("#btnRestore")
     assert legacy_restored.startswith(b"PK")
     assert page.locator("#rAIResult").is_hidden() and page.locator("#rPassRow").is_hidden()
@@ -586,7 +637,7 @@ with sync_playwright() as pw:
     review_tab("excluded")
     assert not review.locator('tr').filter(has_text="G3").count()
 
-    csv='Код,Внешний номер,Сумма,Текст,Контрагент\n000123,123456789012345678,-12.5,"Первая строка\nВторая, ""в кавычках""",ООО «Маяк Синтетический»\n000124,123456789012345679,0.25,=1+1,ООО «Маяк Синтетический»\n'
+    csv='Код,Внешний номер,Сумма,Текст,Поле X\n000123,123456789012345678,-12.5,"Первая строка\nВторая, ""в кавычках""",ООО «Маяк Синтетический»\n000124,123456789012345679,0.25,=1+1,ООО «Маяк Синтетический»\n'
     upload("#file","sample.csv",csv.encode())
     page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('sample.csv')")
     page.locator("#btnReset").click()
@@ -621,11 +672,16 @@ with sync_playwright() as pw:
         assert '<c r="C2" t="n"><v>-12.5</v>' in xml and '<c r="C3" t="n"><v>0.25</v>' in xml
         assert 'Первая строка\nВторая, "в кавычках"' in xml and '=1+1' in xml and '<f>' not in xml
         assert 'Маяк Синтетический' not in xml
+        from xml.etree import ElementTree as ET
+        csv_alias=''.join(ET.fromstring(xml).find('.//{*}c[@r="E2"]').itertext())
     page.locator("#tabRestore").click()
     upload("#rFile","sample_redact_AI.xlsx",csv_export)
     upload("#rKey","sample_KEY_AI.redactkey",csv_key)
     page.locator("#rPass").fill(password)
     page.locator("#btnUnlock").click()
+    page.locator("#rAIReplyInput").fill(f"Участник: {csv_alias}")
+    page.locator("#rAIReplyReplace").click()
+    assert page.locator("#rAIReplyOutput").input_value()=="Участник: ООО «Маяк Синтетический»"
     csv_restore=saved("#rAIDownload")
     restored_csv=page.evaluate("""async raw=>{
       const book=new ExcelJS.Workbook(); await book.xlsx.load(Uint8Array.from(raw));

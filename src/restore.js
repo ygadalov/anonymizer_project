@@ -21,7 +21,7 @@
       readingFile ? 'Читаем файл «'+readingFile.name+'»…' : fileLoadError,
       readingKey ? 'Читаем ключ «'+readingKey.name+'»…' : keyLoadError,
     ].filter(Boolean).join(' ');
-    for(const id of ['rPassRow','r2','r3','rAIResult']) $(id).inert=reading();
+    for(const id of ['rPassRow','r2','r3','rAIResult','rAIReply']) $(id).inert=reading();
     $('rAIOptions').inert=reading() || $('rAIDownload').disabled;
   }
   const pairStatus = text => { $('rPairStatus').textContent = text; };
@@ -81,12 +81,16 @@
     showPassword(false);
     $('btnUnlock').disabled=false;
     $('btnRestore').disabled=false;
-    ['rPassRow','rAIOptions','rAIResult','r2','r3'].forEach(id=>$(id).classList.add('hidden'));
+    ['rPassRow','rAIOptions','rAIResult','rAIReply','r2','r3'].forEach(id=>$(id).classList.add('hidden'));
     for(const id of ['rPreview','rWarnings','rStats','rAISheet','rAIResultInfo']) $(id).replaceChildren();
     $('rColsTable').tBodies[0].replaceChildren();
     $('rAICols').tBodies[0].replaceChildren();
+    $('rAIReplyInput').value='';
+    resetReplyResult();
     pairStatus('');
   }
+
+  const replyDictionary = () => aiRestore?.reply ?? (selectedFile && R.prep?.reply);
 
   function syncPair() {
     const ai=selectedKey?.kind==='ai';
@@ -99,6 +103,8 @@
     const mismatched=ai && selectedFile && ext(selectedFile.name)!=='xlsx';
     const encrypted=selectedKey && (ai?!aiRestore:!R.prep);
     $('rPassRow').classList.toggle('hidden',!selectedFile||!encrypted||mismatched);
+    $('rAIReply').classList.toggle('hidden',!replyDictionary()?.size);
+    resetReplyResult();
     if(mismatched) { pairStatus('Для этого ключа выберите выгрузку в формате .xlsx.');return; }
     if(selectedFile && selectedKey && !ai && R.prep) setup(true);
   }
@@ -343,7 +349,7 @@
       }
       return {name:record.sheet,columns};
     });
-    aiRestore={sheets,total,selectable};
+    aiRestore={sheets,total,selectable,reply:SafePlan.replyDictionary(records)};
     $('rAISheet').innerHTML=sheets.map(({name},index)=>`<option value="${index}">${esc(name)}</option>`).join('');
     $('rAISheet').disabled=sheets.length<2;
     $('rAIOptions').classList.toggle('hidden',!selectable);
@@ -352,6 +358,41 @@
     if(selectable) renderAIColumns();
     updateAIResult();
   }
+
+  function resetReplyResult() {
+    $('rAIReplyOutput').value='';
+    $('rAIReplyResult').classList.add('hidden');
+    $('rAIReplyStatus').textContent='';
+    $('rAIReplyReplace').disabled=!replyDictionary()?.size || !$('rAIReplyInput').value.trim();
+  }
+
+  $('rAIReplyInput').addEventListener('input',resetReplyResult);
+  $('rAIReplyReplace').addEventListener('click',()=>{
+    if(reading() || $('rAIReplyReplace').disabled) return;
+    try {
+      const result=SafePlan.restoreReply($('rAIReplyInput').value,replyDictionary());
+      $('rAIReplyOutput').value=result.text;
+      $('rAIReplyResult').classList.remove('hidden');
+      $('rAIReplyStatus').textContent=[
+        'Заменено вхождений: '+result.replaced.toLocaleString('ru-RU'),
+        result.ambiguous?'Неоднозначных совпадений оставлено: '+result.ambiguous.toLocaleString('ru-RU'):'',
+      ].filter(Boolean).join(' · ');
+    } catch {
+      $('rAIReplyStatus').textContent='Не удалось обработать текст ответа.';
+    }
+  });
+  $('rAIReplyCopy').addEventListener('click',async ()=>{
+    if(reading() || !replyDictionary()?.size || $('rAIReplyResult').classList.contains('hidden')) return;
+    const output=$('rAIReplyOutput');
+    try {
+      await navigator.clipboard.writeText(output.value);
+      toast('Ответ скопирован');
+    } catch {
+      output.focus();
+      output.select();
+      toast('Текст выделен. Нажмите Ctrl+C, чтобы скопировать.',4000,'warn');
+    }
+  });
 
   function renderAIColumns() {
     const {columns}=aiRestore.sheets[+$('rAISheet').value];
@@ -424,6 +465,7 @@
 
   function setKey(key,locked,name=R.keyName,notes=R.keyNotes,replacing=false) {
     const prep=A.prepareRestore(key);
+    prep.reply=SafePlan.internalReplyDictionary(key);
     const pairs = (key.dictionaries || []).reduce((n, d) => n + d.pairs.length, 0);
     const sheetIndex=R.wb ? pickSheet(R.wb,key) : R.sheetIndex;
     const grid=sheetIndex===R.sheetIndex ? R.grid : A.gridFromWorksheet(R.wb.worksheets[sheetIndex]);

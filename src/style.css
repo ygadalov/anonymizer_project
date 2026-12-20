@@ -283,6 +283,7 @@ td.r, th.r { text-align: right; }
 .restore-actions .keybox-row { margin: 0; }
 .restore-actions #rClearRow { margin-left: auto; }
 #rPairStatus:empty { display: none; }
+#rAIReply .field, #rAIReply .row-controls, #rAIReplyCopy { margin-top: var(--space-3); }
 input[type=password] {
   font: 400 15px/22px var(--font-sans); color: var(--ink); background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-md); height: 40px; padding: 0 var(--space-3);

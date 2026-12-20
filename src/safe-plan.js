@@ -142,5 +142,57 @@ const SafePlan = (() => {
     }
     return entries;
   }
-  return {build,parseRange,position,recoverySheets};
+  function isTextAlias(original, alias) {
+    return typeof original==='string' && typeof alias==='string' &&
+      alias.trim()!==original.trim() && /\p{L}/u.test(original) && /\p{L}/u.test(alias);
+  }
+
+  function markReplyCollision(replacements, original, alias) {
+    if(typeof alias!=='string') return;
+    const match=alias.trim();
+    if(replacements.has(match) && original!==replacements.get(match)) replacements.set(match,null);
+  }
+
+  function internalReplyDictionary(key) {
+    const replacements=new Map();
+    const pairs=[...(key.dictionaries || []).map(dictionary=>dictionary.pairs),key.smartNames || []];
+    for(const list of pairs) for(const [original,alias] of list) {
+      if(isTextAlias(original,alias)) replacements.set(alias.trim(),original);
+    }
+    for(const list of pairs) for(const [original,alias] of list) markReplyCollision(replacements,original,alias);
+    return replacements;
+  }
+
+  function replyDictionary(records) {
+    const replacements=new Map();
+    for(const record of records) for(const entry of record.original) {
+      if(entry.type!=='string' || entry.publishedType!=='string' || !isTextAlias(entry.value,entry.published)) continue;
+      const {r,c}=position(entry.address);
+      const type=record.methods?.[window.Anon.colLetter(c)]?.type;
+      if(r===record.headerRow || type==='date' || type==='number') continue;
+      replacements.set(entry.published.trim(),entry.value);
+    }
+    for(const record of records) for(const entry of record.original) {
+      if(entry.publishedType==='string') markReplyCollision(replacements,entry.type==='string'?entry.value:null,entry.published);
+    }
+    return replacements;
+  }
+
+  function restoreReply(text, replacements) {
+    let result='', end=0, replaced=0, ambiguous=0;
+    for(const match of window.RedactDocx.dictFinder(replacements)(text)) {
+      result+=text.slice(end,match.start);
+      if(match.repl===null) {
+        result+=text.slice(match.start,match.end);
+        ambiguous++;
+      } else {
+        result+=match.repl;
+        replaced++;
+      }
+      end=match.end;
+    }
+    return {text:result+text.slice(end),replaced,ambiguous};
+  }
+
+  return {build,parseRange,position,recoverySheets,replyDictionary,internalReplyDictionary,restoreReply};
 })();
