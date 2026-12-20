@@ -973,10 +973,10 @@
     }
     if (S.kind === 'xlsx') {
       const risk = A.workbookRisks(S.wb);
-      if (risk.formulas) leaks.push(`В исходной книге есть формулы (${risk.formulas}): обычная выгрузка сохраняет их, включая текст и ссылки внутри. Для удаления формул используйте «Для внешней передачи».`);
-      if (risk.hyperlinks || risk.names) leaks.push(`В исходной книге есть гиперссылки (${risk.hyperlinks}) и именованные диапазоны (${risk.names}). Обычная выгрузка может сохранить их. «Для внешней передачи» удаляет их.`);
-      if (risk.validations || risk.conditionalFormats || risk.tables) leaks.push('В книге есть проверки данных, условное форматирование или определения таблиц. Их правила могут содержать исходные данные; «Для внешней передачи» удаляет эти правила.');
-      if (risk.hiddenSheets.length) leaks.push(`В исходной книге есть скрытые листы (${risk.hiddenSheets.length}). Они также требуют проверки; «Для внешней передачи» удаляет все скрытые листы.`);
+      if (risk.formulas) leaks.push(`В исходной книге есть формулы (${risk.formulas}): обычная выгрузка сохраняет их, включая текст и ссылки внутри. Для удаления формул используйте «Одноразовый экспорт без ключа».`);
+      if (risk.hyperlinks || risk.names) leaks.push(`В исходной книге есть гиперссылки (${risk.hyperlinks}) и именованные диапазоны (${risk.names}). Обычная выгрузка может сохранить их. «Одноразовый экспорт без ключа» удаляет их.`);
+      if (risk.validations || risk.conditionalFormats || risk.tables) leaks.push('В книге есть проверки данных, условное форматирование или определения таблиц. Их правила могут содержать исходные данные; «Одноразовый экспорт без ключа» удаляет эти правила.');
+      if (risk.hiddenSheets.length) leaks.push(`В исходной книге есть скрытые листы (${risk.hiddenSheets.length}). Они также требуют проверки; «Одноразовый экспорт без ключа» удаляет все скрытые листы.`);
       if (risk.images) leaks.push(`В книге есть изображения (${risk.images}). Redact не распознаёт текст на них: проверьте их отдельно перед любой выгрузкой.`);
     } else {
       const risky = S.grid.rows.some(row => row && row.some(cell => cell && A.csvInjectionRisk(cell.v)));
@@ -1056,7 +1056,7 @@
     } finally { btn.disabled = false; }
   });
 
-  // ---------- Для внешней передачи ----------
+  // ---------- Одноразовый экспорт без ключа ----------
   // Тот же файл, но без возможности вернуть данные: одноразовые секретная фраза, коэффициент и сдвиг дат
   // нигде не сохраняются и ключ не создаётся. Денежные столбцы и даты, оставленные как есть, тоже умножаются и сдвигаются;
   // свойства файла, примечания, колонтитулы и листы без методов удаляются независимо от флажков шага 3.
@@ -1198,6 +1198,6 @@
       return {state,worksheet,id:worksheet?.id ?? 1,visible:!worksheet || worksheet.state==='visible'};
     });
   }
-  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile, fileLoading:()=>reading, fileRevision:()=>fileRevision };
+  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, sourceFile:()=>sourceFile, fileLoading:()=>reading, fileRevision:()=>fileRevision };
 })();
 

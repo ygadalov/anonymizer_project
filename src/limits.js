@@ -131,7 +131,7 @@
   async function preflight(buffer, JSZip) {
     checkZip(buffer);
     if (typeof document === 'undefined') return validateZip(buffer, JSZip);
-    const lib = document.getElementById('libZipGuard');
+    const lib = document.getElementById('libJSZip');
     if (!lib || !lib.textContent) throw new Error('Проверка документов доступна в собранном HTML-файле Redact.');
     const body = lib.textContent + `\nconst LIMITS=${JSON.stringify(LIMITS)};\n` +
       [checkFile, checkGrid, checkZip, inspectSheetXml, decodeXml, inspectXml, validateZip].map(fn => fn.toString()).join('\n') +
