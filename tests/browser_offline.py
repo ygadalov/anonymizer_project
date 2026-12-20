@@ -16,6 +16,12 @@ async def main():
   await page.goto((root/f'dist/Redact_v{version}.html').as_uri()); await page.wait_for_timeout(700)
   result=await page.evaluate('''async () => {
     const z=new JSZip();z.file('word/document.xml','<root><text>Offline</text></root>');
+    const auxiliaryXml='<?xml version="1.0" encoding="UTF-16"?><root>Пример</root>';
+    const utf16=new Uint8Array(2+auxiliaryXml.length*2);
+    const utf16View=new DataView(utf16.buffer);
+    utf16View.setUint16(0,0xfeff,true);
+    for(let i=0;i<auxiliaryXml.length;i++) utf16View.setUint16(2+i*2,auxiliaryXml.charCodeAt(i),true);
+    z.file('customXml/item1.xml',utf16);
     const b=await z.generateAsync({type:'arraybuffer'});
     const zip=await RedactLimits.preflight(b);
     return {version:window.ANON_VERSION, title:document.title, zipWorker:zip, fonts:document.fonts.status, buttons:document.querySelectorAll('button').length};
@@ -125,6 +131,40 @@ async def main():
    }''',list((root/f'tests/fixtures/biff5-cp{cp}.xls').read_bytes()))
    assert values==['ООО "Вересков"','000154'],values
   result['worker_codepages']=[1251,866]
+  # Excel's default table filters have no per-column flags.
+  table_filters=await page.evaluate(r"""async () => {
+    const book=new ExcelJS.Workbook(), sheet=book.addWorksheet('Tables');
+    for (const [name,ref] of [['DefaultFilter','A1'],['CustomButtons','D1'],['NoFilter','G1']]) {
+      sheet.addTable({name,ref,headerRow:true,columns:[{name:'Name'},{name:'Value'}],rows:[['Example',42]]});
+    }
+    const source=await JSZip.loadAsync(await book.xlsx.writeBuffer());
+    const parts=['xl/tables/table1.xml','xl/tables/table2.xml','xl/tables/table3.xml'];
+    const flags=['','<filterColumn colId="0" showButton="0"><filters><filter val="Example"/></filters></filterColumn>',null];
+    for (const [i,part] of parts.entries()) {
+      const xml=await source.file(part).async('string');
+      source.file(part,xml.replace(/<autoFilter\b[^>]*>[\s\S]*?<\/autoFilter>/,
+        tag=>flags[i]===null?'':tag.replace(/<filterColumn\b[^>]*\/>/g,'').replace('</autoFilter>',flags[i]+'</autoFilter>'))
+        .replace(/ headerRowCount="[^"]*"/,'').replace(/ totalsRowShown="[^"]*"/,' totalsRowShown="0"'));
+    }
+    const sourceBytes=await source.generateAsync({type:'uint8array'});
+    const edited=new ExcelJS.Workbook();
+    await edited.xlsx.load(sourceBytes);
+    edited.worksheets[0].getCell('A2').value='Replacement';
+    const output=await JSZip.loadAsync(await Anon.writeWorkbook(edited,sourceBytes,JSZip));
+    return Promise.all(parts.map(async part=>{
+      const xml=new DOMParser().parseFromString(await output.file(part).async('string'),'application/xml');
+      if(xml.documentElement.hasAttribute('headerRowCount') || xml.documentElement.getAttribute('totalsRowShown')!=='0')
+        throw new Error('Excel table header or total flags changed');
+      const filter=xml.querySelector('autoFilter');
+      if(!filter) return null;
+      return [filter.getAttribute('ref'),[...filter.children].map(c=>[
+        c.getAttribute('colId'),c.getAttribute('showButton'),c.childElementCount
+      ])];
+    }));
+  }""")
+  assert table_filters==[['A1:B2',[]],['D1:E2',[['0','0',0]]],None],table_filters
+  result['excel_table_filters']=True
+
   # Hold browser reads explicitly so the first selected file completes last.
   await page.evaluate("""() => {
     window.heldReads = new Map();

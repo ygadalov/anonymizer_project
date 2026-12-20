@@ -906,7 +906,7 @@
     // ExcelJS ссылается на тему оформления, даже если в исходной книге её не было, но сам файл темы не пишет —
     // Excel тогда предлагает «восстановить» книгу. Без своей темы записывается стандартная.
     if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
-    const out = await wb.xlsx.writeBuffer();
+    const out = await A.writeWorkbook(wb, S.buffer, JSZip);
     if(revision!==generation || load!==fileRevision) return false;
     download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + suffix + '.xlsx');
   }

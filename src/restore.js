@@ -652,7 +652,7 @@
         });
         wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
         if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
-        const out = await wb.xlsx.writeBuffer();
+        const out = await A.writeWorkbook(wb, R.buffer, JSZip);
         if(revision!==pairRevision || load!==loadRevision) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
       }

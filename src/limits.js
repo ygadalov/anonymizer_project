@@ -51,6 +51,21 @@
     checkGrid(rows, cols);
     return rows * cols;
   }
+  function decodeXml(bytes) {
+    const [first, second] = bytes;
+    const xmlStart = byte => byte === 0x3c || byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d;
+    let encoding = 'utf-8';
+    if ((first === 0xff && second === 0xfe) || (xmlStart(first) && second === 0)) encoding = 'utf-16le';
+    else if ((first === 0xfe && second === 0xff) || (first === 0 && xmlStart(second))) encoding = 'utf-16be';
+    let text;
+    try {
+      text = new TextDecoder(encoding, { fatal: true }).decode(bytes);
+    } catch {
+      throw new Error('Не удалось прочитать кодировку XML. Пересохраните документ.');
+    }
+    if (text.includes('\0')) throw new Error('XML содержит недопустимый нулевой символ. Пересохраните документ.');
+    return text;
+  }
   function inspectXml(text) {
     let tags = 0, depth = 0;
     for (const m of text.matchAll(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*>/g)) {
@@ -81,7 +96,7 @@
       if (xml) {
         const data = new Uint8Array(bytes); let at = 0;
         for (const chunk of chunks) { data.set(chunk, at); at += chunk.length; }
-        const text = new TextDecoder().decode(data);
+        const text = decodeXml(data);
         inspectXml(text);
         if (sheet) {
           if (++sheets > LIMITS.sheets) throw new Error('В книге более 100 листов. Разделите книгу.');
@@ -119,11 +134,11 @@
     const lib = document.getElementById('libZipGuard');
     if (!lib || !lib.textContent) throw new Error('Проверка документов доступна в собранном HTML-файле Redact.');
     const body = lib.textContent + `\nconst LIMITS=${JSON.stringify(LIMITS)};\n` +
-      [checkFile, checkGrid, checkZip, inspectSheetXml, inspectXml, validateZip].map(fn => fn.toString()).join('\n') +
+      [checkFile, checkGrid, checkZip, inspectSheetXml, decodeXml, inspectXml, validateZip].map(fn => fn.toString()).join('\n') +
       '\nself.onmessage=async e=>{try{self.postMessage({ok:true,data:await validateZip(e.data,JSZip)})}catch(err){self.postMessage({ok:false,error:err.message})}};';
     return runWorker(body, buffer);
   }
-  const api = { LIMITS, checkFile, checkGrid, checkZip, inspectSheetXml, inspectXml, validateZip, preflight, runWorker };
+  const api = { LIMITS, checkFile, checkGrid, checkZip, inspectSheetXml, decodeXml, inspectXml, validateZip, preflight, runWorker };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RedactLimits = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1366,6 +1366,59 @@
     }
   }
 
+  // ExcelJS can change the default header and totals flags and create unwanted filter columns.
+  async function writeWorkbook(wb, source, JSZip) {
+    const bytes = await wb.xlsx.writeBuffer();
+    if (!wb.worksheets.some(ws => Object.keys(ws.tables).length)) return bytes;
+
+    const original = await JSZip.loadAsync(source);
+    const output = await JSZip.loadAsync(bytes);
+    const parser = new DOMParser();
+    const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const tableParts = zip => Object.keys(zip.files).filter(name => /^xl\/tables\/[^/]+\.xml$/.test(name));
+    const sourceTables = new Map();
+    for (const name of tableParts(original)) {
+      const text = limits().decodeXml(await original.file(name).async('uint8array'));
+      const table = parser.parseFromString(text, 'application/xml').documentElement;
+      if (table.namespaceURI !== ns || table.localName !== 'table') continue;
+      sourceTables.set(table.getAttribute('name'), table);
+    }
+
+    const serializer = new XMLSerializer();
+    for (const name of tableParts(output)) {
+      const xml = parser.parseFromString(await output.file(name).async('string'), 'application/xml');
+      const table = xml.documentElement;
+      const sourceTable = sourceTables.get(table.getAttribute('name'));
+      if (!sourceTable) continue;
+      for (const key of ['headerRowCount', 'totalsRowCount', 'totalsRowShown']) {
+        const value = sourceTable.getAttribute(key);
+        if (/^(?:\d+|true|false)$/.test(value)) table.setAttribute(key, value);
+        else table.removeAttribute(key);
+      }
+      const filter = table.getElementsByTagNameNS(ns, 'autoFilter')[0];
+      const sourceFilter = sourceTable.getElementsByTagNameNS(ns, 'autoFilter')[0];
+      if (!sourceFilter || table.getAttribute('headerRowCount') === '0') filter?.remove();
+      else if (filter) {
+        filter.replaceChildren();
+        const ref = sourceFilter.getAttribute('ref');
+        if (/^[A-Z]+[1-9]\d*(?::[A-Z]+[1-9]\d*)?$/.test(ref)) filter.setAttribute('ref', ref);
+        // Keep only explicit button visibility flags. Filter criteria can hold source values.
+        for (const column of sourceFilter.getElementsByTagNameNS(ns, 'filterColumn')) {
+          const id = column.getAttribute('colId');
+          if (!/^\d+$/.test(id)) continue;
+          const flags = ['hiddenButton', 'showButton'].filter(key => /^(?:[01]|true|false)$/.test(column.getAttribute(key)));
+          if (!flags.length) continue;
+          const entry = xml.createElementNS(ns, 'filterColumn');
+          entry.setAttribute('colId', id);
+          for (const key of flags) entry.setAttribute(key, column.getAttribute(key));
+          filter.append(entry);
+        }
+      }
+      output.file(name, serializer.serializeToString(xml), { createFolders: false });
+    }
+    return output.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  }
+
   // ---------- Запись в книгу ExcelJS ----------
   function applyToWorksheet(ws, changes) {
     for (const [key, nv] of changes) {
@@ -1420,7 +1473,7 @@
     REVERSE_OF, RESTORE_ACTIONS, RESTORE_HINTS,
     plural, cyrb128, makeRng, randomSeed, factorFromSeed, shiftFromSeed,
     parseTextDate, formatTextDate, gridFromWorksheet, parseCsv, gridToCsv, verifyCsv, verifiedCsvBlob, csvInjectionRisk, valuesOnlyGrid, workbookRisks, prepareExternalWorkbook,
-    detectHeaderRow, analyze, suggest, suggestAll, isMoneyColumn, externalColumns, transform, applyToWorksheet, clearWorkbookMeta, clearNotes, repairXlsx, normalizeFontBooleans, headerFooterText, clearHeaderFooter,
+    detectHeaderRow, analyze, suggest, suggestAll, isMoneyColumn, externalColumns, transform, writeWorkbook, applyToWorksheet, clearWorkbookMeta, clearNotes, repairXlsx, normalizeFontBooleans, headerFooterText, clearHeaderFooter,
     splitLegalForm, METHODS, METHOD_HINTS, IRREVERSIBLE, TYPE_NAMES, DICT_METHODS, colLetter, isDate,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
