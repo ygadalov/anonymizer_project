@@ -10,7 +10,7 @@
     <h3 class="body-strong workbook-only"><span class="label-row">Листы и диапазоны<button class="info-tip" type="button" aria-label="О листах и диапазонах"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Оставьте поле пустым для всего листа или укажите диапазон, например A3:H100.</span></button></span></h3>
     <h3 class="body-strong csv-only"><span class="label-row">Диапазон CSV<button class="info-tip" type="button" aria-label="О диапазоне CSV"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Оставьте поле пустым, чтобы включить весь CSV, или укажите диапазон, например A3:H100.</span></button></span></h3>
     <div id="safeSheets" class="row-controls"></div>
-    <p id="safeScope" class="small muted"></p>
+    <button class="btn ghost workbook-only" type="button" id="safeGoWorkbook">К обзору книги</button>
     <p class="small muted workbook-only">Скрытые строки и столбцы, метаданные, ссылки, примечания, колонтитулы, изображения и другие объекты исходной книги исключаются. Для таблиц строки над заголовками тоже исключаются. Пустые строки пропускаются.</p>
     <p class="small muted csv-only">Строки над заголовками и пустые строки пропускаются.</p>
     <h3 class="body-strong">Что попадёт в файл для ИИ</h3>
@@ -42,6 +42,14 @@
       <summary><span class="label-row"><span>Контрольные слова и значения</span><button class="info-tip" type="button" aria-label="О контрольных словах и значениях"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Укажите данные, которые не должны попасть в файл для ИИ, например название компании, ИНН или дату. Redact ищет их в готовом файле для ИИ. При совпадении скачивание блокируется, а сообщение показывает лист и адрес ячейки.</span></button></span></summary>
       <label class="field"><span class="caption">По одному значению на строку.</span><textarea id="safeSecrets"></textarea></label>
     </details>
+    <div class="notice export-summary">
+      <h3 class="body-strong">Состав выгрузки для ИИ</h3>
+      <p id="safeScope" class="small muted" role="status"></p>
+      <details id="safeScopeDetails" class="workbook-only">
+        <summary>Листы и выбранные диапазоны</summary>
+        <ul id="safeScopeList" class="small"></ul>
+      </details>
+    </div>
     <div class="keybox-row password-create" data-password="safePassword">
       <div class="field password-create-field">
         <label class="caption" for="safePassword">Пароль для нового ключа</label>
@@ -54,12 +62,18 @@
         </div>
       </div>
       <button class="btn secondary" type="button" data-password-generate><svg class="i i20" aria-hidden="true"><use href="#i-password"></use></svg>Сгенерировать пароль</button>
-      <button class="btn primary" id="safeBuild" aria-describedby="safeConfirmationHint" disabled>Проверить и подготовить файлы</button>
+      <button class="btn primary" id="safeBuild" aria-describedby="safeConfirmationHint safeBlockHint" disabled>Проверить и подготовить файлы</button>
     </div>
     <div role="status">
       <div id="safeConfirmationHint" class="notice caution hidden">
         <div class="notice-title"><svg class="i i20" aria-hidden="true"><use href="#i-triangle-alert"></use></svg>Нужно подтверждение</div>
         <p id="safeConfirmationText" class="notice-text body"></p>
+      </div>
+    </div>
+    <div role="status">
+      <div id="safeBlockHint" class="notice caution hidden">
+        <div class="notice-title"><svg class="i i20" aria-hidden="true"><use href="#i-triangle-alert"></use></svg><span id="safeBlockText"></span></div>
+        <button class="btn ghost" type="button" id="safeBlockAction"></button>
       </div>
     </div>
     <div class="row-controls">

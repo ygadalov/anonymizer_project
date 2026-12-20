@@ -103,6 +103,37 @@
     </div>
   </section>
 
+  <details class="card workbook-only hidden" id="workbookOverview" open>
+    <summary><b>Обзор книги</b> <span class="small muted" id="workbookOverviewSummary"></span></summary>
+    <div class="row-controls toolbar">
+      <label class="field-inline"><span class="caption">Вид всех листов</span>
+        <select id="workbookMode">
+          <option value="">Выберите вид</option>
+          <option value="table">Таблица со столбцами</option>
+          <option value="free">Свободный лист</option>
+        </select>
+      </label>
+      <div class="row-controls workbook-mode-actions">
+        <button class="btn secondary" type="button" id="workbookApplyMode" disabled>Применить ко всем листам</button>
+        <span class="small muted" id="workbookModeStatus" role="status"></span>
+      </div>
+    </div>
+    <div class="table-scroll workbook-overview-scroll">
+      <table class="data workbook-overview" aria-label="Обзор книги">
+        <thead><tr>
+          <th scope="col"><span class="label-row">Лист
+            <button class="info-tip" type="button" aria-label="Как открыть настройки листа"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Нажмите на название в столбце «Лист», чтобы открыть его настройки.</span></button>
+          </span></th><th scope="col">Вид листа</th><th scope="col">Скрытые области</th>
+        </tr></thead>
+        <tbody id="workbookOverviewBody"></tbody>
+      </table>
+    </div>
+    <div class="row-controls toolbar workbook-sheet-actions">
+      <button class="btn secondary" type="button" id="workbookApplySheetModes" disabled>Применить изменения</button>
+      <span class="small muted" id="workbookSheetModeStatus" role="status"></span>
+    </div>
+  </details>
+
   <!-- Шаг 2 -->
   <section class="card hidden" id="step2">
     <h2 class="h2 step"><span class="num">2</span>Столбцы и методы</h2>
@@ -213,6 +244,16 @@
       <button class="btn ghost" type="button" id="previewNext">Далее</button>
     </div>
     <div id="warnings"></div>
+    <div class="notice workbook-only export-summary" id="internalExportSummary">
+      <h3 class="body-strong">Состав внутреннего файла</h3>
+      <p id="internalExportScope" class="small muted" role="status"></p>
+      <details id="internalExportDetails">
+        <summary>Листы в выгрузке</summary>
+        <p id="internalExportSheets" class="small"></p>
+      </details>
+      <p id="internalExportBlocker" class="small"></p>
+      <button class="btn ghost hidden" type="button" id="internalExportAction">К методам обезличивания</button>
+    </div>
     <div class="row-controls toolbar">
       <button class="btn secondary" id="btnDownload"><svg class="i i20" aria-hidden="true"><use href="#i-download"></use></svg><span id="internalDownloadLabel">Скачать внутренний файл</span></button>
       <button class="btn danger" id="btnExternal" title="Одноразовые параметры и без ключа соответствий: восстановить данные по этому файлу будет нельзя"><svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>Одноразовый экспорт без ключа</button>

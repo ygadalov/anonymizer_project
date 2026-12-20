@@ -1,6 +1,7 @@
 /* Encrypted recovery file for the values-only XLSX export. */
 const SafeKey = (() => {
   const encoder = new TextEncoder();
+  const minPasswordLength = 15;
   const legacyProfile = 'Redact/XLSX/2/PBKDF2-SHA256/600000/AES-256-GCM';
   const profile = 'Redact/XLSX/3/PBKDF2-SHA256/600000/AES-256-GCM';
   const random = size => crypto.getRandomValues(new Uint8Array(size));
@@ -30,7 +31,7 @@ const SafeKey = (() => {
   }
   async function digest(bytes) { return encode(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))); }
   async function seal(records, exported, password) {
-    if ([...password].length < 15) throw new Error('Введите парольную фразу от 15 символов');
+    if ([...password].length < minPasswordLength) throw new Error('Введите парольную фразу от '+minPasswordLength+' символов');
     const salt=random(16), wrapIv=random(12), dataIv=random(12), raw=random(32);
     const envelope={profile,salt:encode(salt),wrapIv:encode(wrapIv),dataIv:encode(dataIv)};
     const fileDigest=await digest(exported);
@@ -80,6 +81,6 @@ const SafeKey = (() => {
       throw new Error('Совпадение идентификаторов. Повторите экспорт');
     };
   }
-  return {seal,open,isEnvelope,pseudonyms};
+  return {seal,open,isEnvelope,pseudonyms,minPasswordLength};
 })();
 if (typeof module!=='undefined') module.exports=SafeKey;

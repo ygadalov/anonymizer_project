@@ -63,7 +63,7 @@
   function showFileLoading(file, error='') {
     reading=!!file;
     $('fileLoadStatus').textContent=file ? 'Читаем «'+file.name+'»…' : error;
-    for(const id of ['step2','step3','step4','modeSafe']) $(id).inert=reading;
+    for(const id of ['workbookOverview','step2','step3','step4','modeSafe']) $(id).inert=reading;
   }
   async function loadFile(file) {
     const revision=++fileRevision;
@@ -108,6 +108,7 @@
       window.dispatchEvent(new Event('redact-file-reset'));
       Object.assign(S,data);
       sourceFile=file;
+      resetWorkbookOverview();
       previewLocation=null;
       $('fileInfo').innerHTML = `${icon('file-spreadsheet', 'i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size / 1024).toFixed(0)} КБ` +
         (xls ? ' · преобразован из .xls в .xlsx, подробности в шаге 4' : S.loadNotes.length ? ' · файл исправлен при чтении, подробности в шаге 4' : '') + '</span>';
@@ -142,6 +143,7 @@
     fileRevision++;
     showFileLoading();
     sourceFile=null;
+    resetWorkbookOverview();
     previewLocation=null;
     invalidateResult();
     window.dispatchEvent(new Event('redact-file-reset'));
@@ -227,6 +229,126 @@
     sel.disabled = S.sheets.length < 2;
   }
 
+  const hiddenAreasBySheet=new WeakMap();
+  const workbookModes={table:'Таблица со столбцами',free:'Свободный лист'};
+  const workbookModeDraft=new Map();
+  function showWorkbookModeDraft(message='') {
+    $('workbookApplySheetModes').disabled=!workbookModeDraft.size;
+    $('workbookSheetModeStatus').textContent=workbookModeDraft.size
+      ? 'Листов с неприменёнными изменениями: '+workbookModeDraft.size : message;
+  }
+  function resetWorkbookOverview() {
+    $('workbookOverview').classList.add('hidden');
+    $('internalExportDetails').open=false;
+    $('workbookOverviewBody').replaceChildren();
+    $('workbookMode').value='';
+    $('workbookApplyMode').disabled=true;
+    $('workbookModeStatus').textContent='';
+    workbookModeDraft.clear();
+    showWorkbookModeDraft();
+  }
+  function compactAreas(indices,label) {
+    const ranges=[];
+    for(const index of indices) {
+      const previous=ranges.at(-1);
+      if(previous && previous[1]+1===index) previous[1]=index;
+      else ranges.push([index,index]);
+    }
+    return ranges.map(([first,last])=>first===last?label(first):label(first)+'–'+label(last)).join(', ');
+  }
+  function hiddenAreas(worksheet) {
+    if(!hiddenAreasBySheet.has(worksheet)) {
+      const rows=[], columns=[];
+      // eachRow() skips empty rows, even if they are hidden.
+      worksheet._rows.forEach(row=>{ if(row?.hidden) rows.push(row.number); });
+      (worksheet.columns || []).forEach((column,index)=>{ if(column?.hidden) columns.push(index+1); });
+      hiddenAreasBySheet.set(worksheet,{
+        rows:compactAreas(rows,String),columns:compactAreas(columns,A.colLetter),
+        rowCount:rows.length,columnCount:columns.length,
+      });
+    }
+    return hiddenAreasBySheet.get(worksheet);
+  }
+  function renderWorkbookOverview() {
+    $('workbookOverview').classList.toggle('hidden',!S.wb);
+    if(!S.wb) return;
+    const body=$('workbookOverviewBody');
+    const expanded=new Set([...body.querySelectorAll('details[open]')].map(node=>node.dataset.sheet));
+    $('workbookOverviewSummary').textContent=`· листов: ${S.sheets.length}`;
+    body.innerHTML=profileSheets().map(({state,worksheet,id,visible},index)=>{
+      const {rows,columns,rowCount,columnCount}=hiddenAreas(worksheet);
+      const hidden=rowCount||columnCount
+        ? `<details data-sheet="${id}"${expanded.has(String(id))?' open':''}><summary>Строк: ${rowCount} · столбцов: ${columnCount}</summary>
+          ${rows?`<div>Строки: ${rows}</div>`:''}${columns?`<div>Столбцы: ${columns}</div>`:''}</details>`
+        : '<span class="muted">Нет</span>';
+      if(workbookModeDraft.get(index)===state.mode) workbookModeDraft.delete(index);
+      const mode=workbookModeDraft.get(index) ?? state.mode;
+      const options=Object.entries(workbookModes).map(([value,label])=>
+        `<option value="${value}"${mode===value?' selected':''}>${label}</option>`).join('');
+      return `<tr data-sheet="${id}"><th scope="row">
+        <button class="btn ghost workbook-sheet-link" type="button" data-workbook-sheet="${index}" title="К настройкам листа"><span>${esc(state.name)}</span></button>
+        ${visible?'':`<div class="small muted">${worksheet.state==='veryHidden'?'Глубоко скрыт':'Скрыт'}</div>`}
+        </th><td><select class="workbook-sheet-mode" data-mode-sheet="${index}" aria-label="Вид листа ${esc(state.name)}">${options}</select></td>
+        <td>${hidden}</td></tr>`;
+    }).join('');
+    showWorkbookModeDraft();
+  }
+
+  function renderInternalExportSummary() {
+    if(!S.wb) return;
+    const sheets=resultSheets();
+    const untouched=sheets.filter(state=>!isUsed(state)).length;
+    const blocked=!usedSheets().length;
+    $('internalExportScope').textContent=blocked
+      ? 'Выгрузка заблокирована.'
+      : `Листов: ${sheets.length} из ${S.sheets.length} · листы целиком` +
+        (untouched?` · без обезличивания: ${untouched}`:'');
+    $('internalExportDetails').classList.toggle('hidden',blocked);
+    $('internalExportAction').classList.toggle('hidden',!blocked);
+    $('internalExportSheets').textContent=sheets.map(state=>state.name).join(', ');
+    $('internalExportBlocker').textContent=blocked
+      ? 'Выберите метод хотя бы для одного столбца или назначьте вид «Свободный лист».':'';
+  }
+  $('internalExportAction').onclick=()=>{
+    $('step2').scrollIntoView({block:'start'});
+    $('btnAuto').focus({preventScroll:true});
+  };
+  $('workbookOverviewBody').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-workbook-sheet]');
+    if(!button || reading) return;
+    showSheet(Number(button.dataset.workbookSheet));
+    $('step2').scrollIntoView({block:'start'});
+    document.querySelector('input[name=sheetMode]:checked').focus({preventScroll:true});
+  });
+  $('workbookOverviewBody').addEventListener('change',event=>{
+    const field=event.target.closest('select[data-mode-sheet]');
+    if(!field || reading || !Object.hasOwn(workbookModes,field.value)) return;
+    const index=Number(field.dataset.modeSheet);
+    if(S.sheets[index].mode===field.value) workbookModeDraft.delete(index);
+    else workbookModeDraft.set(index,field.value);
+    $('workbookModeStatus').textContent='';
+    showWorkbookModeDraft();
+  });
+  $('workbookApplySheetModes').onclick=()=>{
+    if(reading || S.kind!=='xlsx' || !workbookModeDraft.size) return;
+    for(const [index,mode] of workbookModeDraft) S.sheets[index].mode=mode;
+    workbookModeDraft.clear();
+    showSheet(S.sheetIndex);
+    showWorkbookModeDraft('Изменения применены.');
+  };
+  $('workbookMode').onchange=()=>{
+    $('workbookApplyMode').disabled=!$('workbookMode').value;
+    $('workbookModeStatus').textContent='';
+  };
+  $('workbookApplyMode').onclick=()=>{
+    const mode=$('workbookMode').value;
+    if(reading || S.kind!=='xlsx' || !Object.hasOwn(workbookModes,mode)) return;
+    workbookModeDraft.clear();
+    S.sheets.forEach(state=>{ state.mode=mode; });
+    showSheet(S.sheetIndex);
+    $('workbookModeStatus').textContent='Вид применён ко всем листам книги.';
+  };
+
   function showSheet(i) {
     S.sheetIndex = i;
     const st = S.sheets[i];
@@ -246,6 +368,7 @@
     const tot = st.an.totalsRows.size;
     $('rowsInfo').textContent = `Строк данных: ${st.an.dataRows.length - tot}${tot ? `, строк итогов: ${tot}` : ''} · столбцов: ${st.an.columns.length}` + (st.saved ? ' · применены настройки, сохранённые для этой структуры' : '');
     renderSheetOptions();
+    renderWorkbookOverview();
     renderColumns();
     schedulePreview();
 
@@ -255,6 +378,7 @@
   document.querySelectorAll('input[name=sheetMode]').forEach(r => r.addEventListener('change', () => {
     const st = S.sheets[S.sheetIndex];
     st.mode = r.value;
+    workbookModeDraft.delete(S.sheetIndex);
     rememberLayout();
     showSheet(S.sheetIndex);
   }));
@@ -542,6 +666,7 @@
     });
     applyOptions(profile);
     S.sheets=replacements;
+    workbookModeDraft.clear();
     showSheet(S.sheetIndex);
     rememberLayout();
   }
@@ -573,6 +698,7 @@
     const entries = p.sheets ? Object.entries(p.sheets) : [[p.sheet, { headerRow: p.headerRow, columns: p.columns || {} }]];
     let hit = 0, total = 0;
     const missing = [], noSheet = [];
+    workbookModeDraft.clear();
     for (const [sheetName, cfg] of entries) {
       let i = S.sheets.findIndex(st => st.name === sheetName);
       if (i < 0) { if (p.sheets && S.sheets.length > 1) { noSheet.push(sheetName); continue; } i = S.sheetIndex; }
@@ -861,6 +987,7 @@
     $('warnings').innerHTML =
       notice('danger', 'triangle-alert', `Возможна утечка данных: ${leaks.length}`, leaks) +
       notice('', 'circle-alert', 'Проверьте перед выгрузкой', w);
+    renderInternalExportSummary();
     window.dispatchEvent(new Event('redact-snapshot'));
   }
 

@@ -29,17 +29,46 @@
   function sync() {
     const needsKeep=Boolean(plan?.retained.length && !$('safeKeepConfirm').checked);
     const needsExclude=Boolean(plan && (plan.formulas.length || plan.unsupported.length) && !$('safeExcludeConfirm').checked);
-    $('safeBuild').disabled=preparing || !plan?.approved.sheets.length || needsKeep || needsExclude ||
-      plan.headers.some(header=>header.action==='custom'&&!header.after.value.trim());
-
+    const invalid=snapshot && [...invalidRanges].find(id=>selected.has(id));
+    const header=plan?.headers.find(item=>item.action==='custom'&&!item.after.value.trim());
+    const needsPassword=[...$('safePassword').value].length<SafeKey.minPasswordLength;
     const confirmations=[
       needsKeep ? 'включение исходных значений' : '',
       needsExclude ? 'исключение перечисленных ячеек' : '',
     ].filter(Boolean);
-    $('safeConfirmationText').textContent=confirmations.length
+    let blocker;
+    if(invalid) {
+      blocker=['Исправьте диапазон, например A3:H100.','К диапазону',()=>{
+        $('safeSheets').querySelector(`[data-range-sheet="${invalid}"]`)?.focus();
+      }];
+    } else if(plan && !plan.approved.sheets.length) {
+      const field=$('safeSheets').querySelector('input:not(:disabled)');
+      blocker=field
+        ? ['В выбранной области нет ячеек для выгрузки. Проверьте выбор листов, диапазоны и исключения.','К выбору листов',()=>field.focus()]
+        : ['Включите видимый лист в общих настройках.','К настройкам листа',()=>{
+          $('step2').scrollIntoView({block:'start'});
+          $('btnAuto').focus({preventScroll:true});
+        }];
+    } else if(header) {
+      blocker=['Заполните своё название на вкладке «Заголовки».','К заголовку',()=>{
+        document.querySelector('[name=safeReviewTab][value=header]').checked=true;
+        $('safeOnlyOriginalHeaders').checked=false;
+        reviewPage=Math.floor(plan.headers.indexOf(header)/pageSize);
+        renderReview();
+        $('safeReviewTable').querySelector(`[data-change="header-text"][data-sheet="${header.sheetId}"][data-value="${header.column}"]`)?.focus();
+      }];
+    } else if(plan && needsPassword && !confirmations.length) {
+      blocker=['Введите пароль для ключа от '+SafeKey.minPasswordLength+' символов.','К полю пароля',()=>$('safePassword').focus()];
+    }
+    $('safeBuild').disabled=preparing || !plan?.approved.sheets.length || Boolean(blocker) || confirmations.length>0;
+    $('safeConfirmationText').textContent=confirmations.length && !blocker
       ? 'Проверьте списки выше и подтвердите '+confirmations.join(' и ')+', чтобы подготовить файлы.'
       : '';
-    show('safeConfirmationHint',confirmations.length>0);
+    show('safeConfirmationHint',confirmations.length>0 && !blocker);
+    $('safeBlockText').textContent=blocker?.[0] ?? '';
+    $('safeBlockAction').textContent=blocker?.[1] ?? '';
+    $('safeBlockAction').onclick=blocker?.[2] ?? null;
+    show('safeBlockHint',Boolean(blocker));
   }
   function list(id,items,describe) {
     const content=document.createDocumentFragment();
@@ -215,6 +244,41 @@
     });
     show('aiVerificationDetails',true);
   }
+  function renderExportScope() {
+    if(!plan) $('safeScope').textContent='Исправьте диапазоны, чтобы увидеть состав выгрузки.';
+    else {
+      const sheets=plan.approved.sheets.length;
+      const cells=plan.approved.sheets.reduce((sum,sheet)=>sum+sheet.cells.length,0);
+      if(snapshot.sourceKind==='csv') $('safeScope').textContent='Ячеек в выгрузке: '+cells;
+      else {
+        const planned=new Set(plan.recovery.sheets.map(sheet=>sheet.sheet));
+        const limited=snapshot.sheets.filter(({state,id})=>planned.has(state.name)&&ranges.get(id)).length;
+        $('safeScope').textContent=`Листов в выгрузке: ${sheets} · ячеек: ${cells}` +
+          (limited?` · листов с заданным диапазоном: ${limited}`:'');
+      }
+    }
+    if(snapshot.sourceKind!=='xlsx') return;
+    const output=new Map(plan?.recovery.sheets.map((sheet,index)=>[
+      sheet.sheet,plan.approved.sheets[index].cells.length,
+    ]));
+    const exclusions=new Map();
+    for(const entries of [plan?.formulas,plan?.unsupported,plan?.excluded]) {
+      for(const entry of entries || []) exclusions.set(entry.sheetId,(exclusions.get(entry.sheetId)||0)+1);
+    }
+    list('safeScopeList',snapshot.sheets,({state,id,visible,included})=>{
+      const name=state.name+' · ';
+      if(!visible) return name+'исключён: скрытый лист';
+      if(!included) return name+'исключён общей настройкой';
+      if(!selected.has(id)) return name+'исключён из выгрузки';
+      const range=rangeTexts.get(id)?.trim() || 'Весь лист';
+      if(invalidRanges.has(id)) return name+range+' · некорректный диапазон';
+      if(!plan) return name+range+' · ожидает проверки диапазонов';
+      const count=output.get(state.name) ?? 0;
+      const excluded=exclusions.get(id) ?? 0;
+      return name+range+(count?` · ячеек: ${count.toLocaleString('ru-RU')}`:' · нет ячеек для выгрузки')+
+        (excluded?` · исключено ячеек: ${excluded.toLocaleString('ru-RU')}`:'');
+    });
+  }
   function renderPlan(redraw=true) {
     invalidate();
     $('safeKeepConfirm').checked=$('safeExcludeConfirm').checked=false;
@@ -222,8 +286,8 @@
       plan=null;show('safeKeepReview',false);show('safeExcludeReview',false);
       show('safeReviewTableWrap',false);show('safeReviewPager',false);show('safeReviewEmpty',false);
       refreshExportPreview();
-      $('safeScope').textContent='';
-      status(snapshot.sourceKind==='csv'?'Исправьте диапазон CSV.':'Исправьте диапазон выбранного листа.');
+      status('');
+      renderExportScope();
       sync();
       return;
     }
@@ -233,13 +297,8 @@
     if(redraw) renderReview();
     refreshExportPreview();
     $('safeExcludeCount').textContent='Исключаемые формулы: '+plan.formulas.length+' · неподдерживаемые ячейки: '+plan.unsupported.length;
-    const cells=plan.approved.sheets.reduce((sum,sheet)=>sum+sheet.cells.length,0);
-    const csv=snapshot.sourceKind==='csv';
-    $('safeScope').textContent=csv?'Ячеек в выгрузке: '+cells:'Листов в выгрузке: '+plan.approved.sheets.length+' · ячеек: '+cells;
-    status(plan.headers.some(header=>header.action==='custom'&&!header.after.value.trim())
-      ?'Заполните своё название на вкладке «Заголовки».'
-      :plan.approved.sheets.length?'Проверьте состав выгрузки и введите пароль.'
-      :csv?'Проверьте диапазон CSV и выбранные методы.':'Выберите лист с включаемыми значениями.');
+    status('');
+    renderExportScope();
     sync();
   }
   function renderSheets() {
@@ -254,6 +313,7 @@
       box.disabled=!visible||!included;
       range.disabled=!box.checked;
       range.type='text';
+      range.dataset.rangeSheet=id;
       range.placeholder=csv?'Весь CSV':'Весь лист';
       range.value=rangeTexts.get(id)||'';
       range.setAttribute('aria-invalid',String(invalidRanges.has(id)));
@@ -310,6 +370,8 @@
     $('safeOnlyOriginalHeaders').checked=false;
     exportSheet='';
     $('safeSecrets').value='';
+    $('safeScopeDetails').open=false;
+    $('safeScopeList').replaceChildren();
   });
   window.addEventListener('redact-snapshot',()=>{
     if(open) startReview();
@@ -337,6 +399,12 @@
   };
   $('safeReviewPrev').onclick=()=>{reviewPage--;renderReview();};
   $('safeReviewNext').onclick=()=>{reviewPage++;renderReview();};
+  $('safeGoWorkbook').onclick=()=>{
+    const overview=$('workbookOverview');
+    overview.open=true;
+    overview.scrollIntoView({block:'start'});
+    overview.querySelector('summary').focus({preventScroll:true});
+  };
   $('safeGoTotals').onclick=()=>{
     $('keepTotals').scrollIntoView({block:'center'});
     $('keepTotals').focus({preventScroll:true});
@@ -477,7 +545,7 @@
   }
   window.RedactAI={saveProfile,loadProfile};
   for(const id of ['safeKeepConfirm','safeExcludeConfirm','safeSecrets','safePassword']) {
-    $(id).addEventListener('input',()=>{invalidate();sync();status('Подготовьте файлы после проверки настроек.');});
+    $(id).addEventListener('input',()=>{invalidate();sync();status('');});
   }
   $('safeBuild').onclick=async()=>{
     if($('safeBuild').disabled || ui.fileLoading()) return;
