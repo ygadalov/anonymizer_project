@@ -706,13 +706,14 @@ table.data th .th-m { display: block; font: 400 12px/16px var(--font-sans); lett
   <article class="tile ai-export-card" aria-labelledby="ai-export-title">
     <svg class="i i20" aria-hidden="true"><use href="#i-shield-check"></use></svg>
     <div>
-      <h3 class="body-strong" id="ai-export-title">Файл .xlsx для ИИ с усиленной проверкой</h3>
-      <p class="small muted">Redact собирает новый файл .xlsx из выбранных данных. Формулы, скрытые строки и листы,
-        примечания и метаданные исходной книги в него не попадают. Перед скачиванием Redact проверяет готовый файл,
-        а ключ восстановления шифруется паролем и скачивается отдельно.</p>
+      <h3 class="body-strong" id="ai-export-title">Выгрузка для ИИ с усиленной проверкой</h3>
+      <p class="small muted">Redact собирает новый файл .xlsx из выбранных данных Excel или .csv. При обработке книги Excel
+        из выгрузки исключаются формулы, скрытые строки и листы, примечания и метаданные.
+        Перед скачиванием Redact проверяет готовый .xlsx. Зашифрованный ключ восстановления скачивается отдельным файлом.</p>
     </div>
   </article>
   <ul class="list">
+    <li><svg class="i" aria-hidden="true"><use href="#i-circle-check"></use></svg><span><b>Обычная выгрузка .csv</b> проходит проверку повторным чтением перед скачиванием.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-shield-check"></use></svg><span><b>«Одноразовый экспорт без ключа»</b> создаёт файл без ключа восстановления.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-eraser"></use></svg><span><b>Свойства, примечания, колонтитулы</b> очищаются.</span></li>
     <li><svg class="i" aria-hidden="true"><use href="#i-trash-2"></use></svg><span><b>Лишнее удаляется целиком:</b> листы без обезличивания, разделы и абзацы договора — щелчком или по правилу.</span></li>
