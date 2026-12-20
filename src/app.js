@@ -59,59 +59,56 @@
   drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadFile(f); });
   $('file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) loadFile(f); ev.target.value = ''; });
 
-  let reading=false, sourceFile;
+  let reading=false, sourceFile, fileRevision=0;
+  function showFileLoading(file, error='') {
+    reading=!!file;
+    $('fileLoadStatus').textContent=file ? 'Читаем «'+file.name+'»…' : error;
+    for(const id of ['step2','step3','step4','modeSafe']) $(id).inert=reading;
+  }
   async function loadFile(file) {
-    if(reading) { toast('Дождитесь окончания чтения файла'); return; }
-    reading=true;
-    clearTimeout(toastTimer); $('toast').classList.add('hidden');
-    clearTimeout(previewTimer);
-    for(const id of ['step2','step3','step4']) $(id).inert=true;
-    invalidateResult();
-    window.dispatchEvent(new Event('redact-file-reset'));
-    sourceFile=file;
-    previewLocation=null;
+    const revision=++fileRevision;
+    showFileLoading(file);
+    let error='';
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    $('fileInfo').textContent = 'Читаем файл…';
     try {
       window.RedactLimits.checkFile(file.size);
       const buf = await file.arrayBuffer();
-      S.fileName = file.name;
-      S.buffer = buf;
-      S.loadNotes = [];
+      if(revision!==fileRevision) return;
       if (ext === 'docx' || ext === 'doc') throw new Error('это документ Word — откройте вкладку «Документ Word»');
       const xls = window.RedactXls.isXls(buf, file.name);
+      const data={fileName:file.name,buffer:buf,loadNotes:[],wb:null,csv:null,sheetIndex:0};
       if (!xls && (ext === 'csv' || ext === 'txt')) {
-        S.kind = 'csv';
+        data.kind = 'csv';
         let text = new TextDecoder('utf-8').decode(buf);
         if (text.includes('�')) text = new TextDecoder('windows-1251').decode(buf);
         const parsed = A.parseCsv(text);
-        S.wb = null;
-        S.csv = { delim: parsed.delim, decSep: parsed.decSep };
-        S.sheets = [makeState('CSV', parsed.grid)];
-        S.sheetIndex = 0;
+        data.csv = { delim: parsed.delim, decSep: parsed.decSep };
+        data.sheets = [makeState('CSV', parsed.grid)];
       } else {
-        S.kind = 'xlsx';
-        // .xls (Excel 97–2003) сначала преобразуется в .xlsx — дальше всё как с обычной книгой
+        data.kind = 'xlsx';
         const conv = xls ? await window.RedactXls.toXlsx(buf) : null;
-        if (conv) S.buffer = conv.buffer;
-        // Файл заранее приводится к виду, который ExcelJS читает без потерь (выгрузки из 1С и т.п.)
-        const fixed = await A.repairXlsx(S.buffer, JSZip);
-        if (fixed.changed) S.buffer = fixed.buffer;
-        S.loadNotes = [...(conv ? conv.notes : []), ...fixed.notes];
-        // диаграммы ExcelJS не переносит: в обезличенный файл они не попадут (зато и их копии данных не утекут)
-        const charts = Object.keys((await JSZip.loadAsync(S.buffer)).files).filter(n => /^xl\/charts\/chart\d+\.xml$/.test(n)).length;
-        if (charts) S.loadNotes.push(`В книге ${charts} ${A.plural(charts, 'диаграмма', 'диаграммы', 'диаграмм')}: в обезличенный файл ${charts > 1 ? 'они не попадут' : 'она не попадёт'} — постройте заново по обезличенным данным. Это и защита: диаграмма хранит копию подписей и чисел.`);
-        S.wb = new ExcelJS.Workbook();
-        await S.wb.xlsx.load(S.buffer);
-        if (!S.wb.worksheets.length) throw new Error('В книге нет листов.');
-        // все листы разбираются сразу: методы подбираются для каждого, а в списке листов видно, какие обезличиваются
-        S.sheets = S.wb.worksheets.map(ws => makeState(ws.name, A.gridFromWorksheet(ws)));
-        linkGroupsAcrossSheets();
-        // открывается самый большой лист
-        let best = 0;
-        S.wb.worksheets.forEach((ws, i) => { if (ws.rowCount * ws.columnCount > S.wb.worksheets[best].rowCount * S.wb.worksheets[best].columnCount) best = i; });
-        S.sheetIndex = best;
+        const fixed = await A.repairXlsx(conv?.buffer ?? buf, JSZip);
+        if(revision!==fileRevision) return;
+        data.buffer = fixed.buffer;
+        data.loadNotes = [...(conv ? conv.notes : []), ...fixed.notes];
+        const charts = Object.keys((await JSZip.loadAsync(data.buffer)).files).filter(n => /^xl\/charts\/chart\d+\.xml$/.test(n)).length;
+        if (charts) data.loadNotes.push(`В книге ${charts} ${A.plural(charts, 'диаграмма', 'диаграммы', 'диаграмм')}: в обезличенный файл ${charts > 1 ? 'они не попадут' : 'она не попадёт'} — постройте заново по обезличенным данным. Это и защита: диаграмма хранит копию подписей и чисел.`);
+        data.wb = new ExcelJS.Workbook();
+        await data.wb.xlsx.load(data.buffer);
+        if(revision!==fileRevision) return;
+        if (!data.wb.worksheets.length) throw new Error('В книге нет листов.');
+        data.sheets = data.wb.worksheets.map(ws => makeState(ws.name, A.gridFromWorksheet(ws)));
+        linkGroupsAcrossSheets(data.sheets);
+        const area=ws=>ws.rowCount*ws.columnCount;
+        data.wb.worksheets.forEach((ws,i)=>{
+          if(area(ws)>area(data.wb.worksheets[data.sheetIndex])) data.sheetIndex=i;
+        });
       }
+      invalidateResult();
+      window.dispatchEvent(new Event('redact-file-reset'));
+      Object.assign(S,data);
+      sourceFile=file;
+      previewLocation=null;
       $('fileInfo').innerHTML = `${icon('file-spreadsheet', 'i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size / 1024).toFixed(0)} КБ` +
         (xls ? ' · преобразован из .xls в .xlsx, подробности в шаге 4' : S.loadNotes.length ? ' · файл исправлен при чтении, подробности в шаге 4' : '') + '</span>';
       if (!$('seed').value) newSeed();
@@ -122,19 +119,28 @@
       if (S.pending) {
         const {p,name}=S.pending;
         try { await applySettings(p,name); }
-        catch(error) { toast('Не удалось применить настройки: '+error.message,6000); }
+        catch(error) { if(revision===fileRevision) toast('Не удалось применить настройки: '+error.message,6000); }
       }
     } catch (e) {
-      clearRedact();
-      $('fileInfo').textContent = 'Не удалось прочитать файл: '+e.message;
-      toast('Не удалось прочитать файл: ' + e.message, 7000);
-    } finally { reading=false; for(const id of ['step2','step3','step4']) $(id).inert=false; if(S.an) ensurePreview(); }
+      if(revision===fileRevision) {
+        const message='Не удалось прочитать «'+file.name+'»: '+e.message;
+        error=S.an ? message+' Предыдущий файл остался открыт.' : message;
+        toast(message,7000,'error');
+      }
+    } finally {
+      if(revision===fileRevision) {
+        showFileLoading(null,error);
+        if(S.an) ensurePreview();
+      }
+    }
   }
 
   // ---------- Очистить: начать работу с другим файлом без перезагрузки страницы ----------
   // Убираются файл, настройки столбцов, предпросмотр и пароль ключа; общие параметры шага 3 остаются,
   // чтобы несколько выгрузок можно было обезличить одним ключом
   function clearRedact() {
+    fileRevision++;
+    showFileLoading();
     sourceFile=null;
     previewLocation=null;
     invalidateResult();
@@ -191,10 +197,10 @@
     [/организац/i, 'Организация'],
     [/контрагент|покупател|поставщик|клиент|дебитор|кредитор|counterpart|customer|client|vendor|supplier/i, 'Контрагент'],
   ];
-  function linkGroupsAcrossSheets() {
-    if (usedSheets().length < 2) return;
+  function linkGroupsAcrossSheets(sheets=S.sheets) {
+    if (sheets.filter(isUsed).length < 2) return;
     const byKind = new Map();
-    S.sheets.forEach(st => st.an.columns.forEach(col => {
+    sheets.forEach(st => st.an.columns.forEach(col => {
       const cfg = st.cols[col.c];
       if (!A.DICT_METHODS.has(cfg.method) || (cfg.group && cfg.group !== col.letter)) return;
       const kind = (GROUP_KINDS.find(([re]) => re.test(col.name)) || [])[1];
@@ -551,15 +557,18 @@
   }
   // Применить настройки к загруженному файлу
   async function applySettings(p, name) {
+    const file=sourceFile;
     if(p.format===2) {
       applyPositionalSettings(p);
       await window.RedactAI?.loadProfile(p.ai);
+      if(file!==sourceFile) return;
       $('settingsInfo').textContent='Настройки применены по порядку листов и столбцов. Проверьте предпросмотр.';
       toast('Настройки применены');
       return;
     }
     applyOptions(p);
     await window.RedactAI?.loadProfile();
+    if(file!==sourceFile) return;
     // настройки по листам (с версии 3.6) или одного листа (прежние версии)
     const entries = p.sheets ? Object.entries(p.sheets) : [[p.sheet, { headerRow: p.headerRow, columns: p.columns || {} }]];
     let hit = 0, total = 0;
@@ -590,10 +599,12 @@
   }
 
   $('btnSaveProfile').addEventListener('click', async () => {
-    if (!S.an) return;
+    if (!S.an || reading) return;
+    const revision=fileRevision;
     const p = collectSettings();
     try {
       const ai=await window.RedactAI?.saveProfile();
+      if(revision!==fileRevision) return;
       if(ai) p.ai=ai;
       download(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), 'Redact_settings.json');
       toast('Настройки сохранены');
@@ -607,7 +618,7 @@
       if (!f) return;
       try {
         const p = await readSettingsFile(f);
-        if (S.an) await applySettings(p, f.name);
+        if (S.an && !reading) await applySettings(p, f.name);
         else {
           S.pending = { p, name: f.name };
           $('pendingInfo').innerHTML = `Загружены настройки <b>${esc(f.name)}</b> — применятся к файлу с данными.`;
@@ -867,9 +878,10 @@
   // Запись результата: result — из transformBook; opt.keep — листы, которые попадут в файл;
   // opt.clean — что очистить (свойства, примечания, колонтитулы); suffix — окончание имени файла
   async function writeResult(result, { keep, clean, suffix, external = false, revision=generation }) {
+    const load=fileRevision;
     if (S.kind === 'csv') {
       const blob = await A.verifiedCsvBlob(S.grid, result.bySheet[S.sheets[0].name].changes, S.csv.delim, S.csv.decSep);
-      if(revision!==generation) return false;
+      if(revision!==generation || load!==fileRevision) return false;
       download(blob, baseName() + suffix + '.csv');
       return;
     }
@@ -895,12 +907,12 @@
     // Excel тогда предлагает «восстановить» книгу. Без своей темы записывается стандартная.
     if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
     const out = await wb.xlsx.writeBuffer();
-    if(revision!==generation) return false;
+    if(revision!==generation || load!==fileRevision) return false;
     download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + suffix + '.xlsx');
   }
 
   $('btnDownload').addEventListener('click', async () => {
-    if (!S.an) return;
+    if (!S.an || reading) return;
     const btn = $('btnDownload');
     btn.disabled = true;
     try {
@@ -922,7 +934,7 @@
   // нигде не сохраняются и ключ не создаётся. Денежные столбцы и даты, оставленные как есть, тоже умножаются и сдвигаются;
   // свойства файла, примечания, колонтитулы и листы без методов удаляются независимо от флажков шага 3.
   $('btnExternal').addEventListener('click', async () => {
-    if (!S.an) return;
+    if (!S.an || reading) return;
     ensurePreview();
     if (!S.result.stats.columns && !S.result.stats.freeSheets) { toast('Не удалось обезличить: не выбран метод ни для одного столбца', 6000, 'error'); return; }
     const sheets = usedSheets().filter(st => S.kind !== 'xlsx' || S.wb.getWorksheet(st.name).state === 'visible');
@@ -941,13 +953,13 @@
       S.kind === 'xlsx' ? 'Гиперссылки, именованные диапазоны, проверки данных, условное форматирование и определения таблиц удаляются; значения ячеек сохраняются. Картинки и названия листов проверьте отдельно.' : null,
       leaks ? `В предпросмотре есть предупреждения об утечке (${leaks}) — проверьте их до выгрузки.` : null,
     ].filter(Boolean);
-    const revision=generation;
+    const revision=generation, load=fileRevision;
     const ok = await window.RedactUI.confirm({
       title: 'Скачать без ключа для внешней передачи?',
       text: 'Ключа соответствий не будет. Восстановить исходные данные по этому файлу будет нельзя, в том числе вам.',
       items, confirm: 'Да, скачать без ключа', iconName: 'shield-check',
     });
-    if (!ok || revision!==generation) return;
+    if (!ok || revision!==generation || load!==fileRevision) return;
     const btn = $('btnExternal');
     btn.disabled = true;
     try {
@@ -967,12 +979,12 @@
   // Без пароля — таблица Excel (листы для чтения + скрытый лист с ключом для восстановления).
   // С паролем — зашифрованный файл .redactkey (AES-256-GCM, ключ из пароля через PBKDF2).
   $('btnKey').addEventListener('click', async () => {
-    if (!S.an) return;
-    const keyGeneration=generation;
+    if (!S.an || reading) return;
+    const keyGeneration=generation, load=fileRevision;
     const pass = $('keyPass').value;
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
     const btn = $('btnKey');
-    const stillCurrent=()=>keyGeneration===generation && $('keyPass').value===pass;
+    const stillCurrent=()=>keyGeneration===generation && load===fileRevision && $('keyPass').value===pass;
     btn.disabled = true;
     try {
       ensurePreview();
@@ -1059,6 +1071,6 @@
       return {state,worksheet,id:worksheet?.id ?? 1,visible:!worksheet || worksheet.state==='visible'};
     });
   }
-  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile };
+  window.RedactUI = { ensurePreview, exportSnapshot, setExportPreview, showSource, profileSheets, $, icon, esc, fmt, toast, download, baseName, store, KEY_SHEET, renderSheetOptions, currentSheet:()=>S.sheets[S.sheetIndex], currentBook:()=>S.wb, currentFile:()=>S.fileName, sourceFile:()=>sourceFile, fileLoading:()=>reading, fileRevision:()=>fileRevision };
 })();
 

@@ -19,34 +19,43 @@
   drop.addEventListener('drop', ev => { const f = ev.dataTransfer.files[0]; if (f) loadDoc(f); });
   $('dFile').addEventListener('change', ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) loadDoc(f); });
 
+  let docRevision=0, reading=false;
+  function showDocLoading(file, error='') {
+    reading=!!file;
+    $('dLoadStatus').textContent=file ? 'Читаем «'+file.name+'»…' : error;
+    for(const id of ['d2','d3']) $(id).inert=reading;
+  }
   async function loadDoc(file) {
-    $('dFileInfo').textContent = 'Читаем документ…';
+    const revision=++docRevision;
+    showDocLoading(file);
+    let error='';
     try {
       if (/\.doc$/i.test(file.name)) throw new Error('формат .doc (Word 97–2003) не поддерживается. Откройте документ в Word и сохраните как .docx');
       window.RedactLimits.checkFile(file.size);
       const buf = await file.arrayBuffer();
+      if(revision!==docRevision) return;
       const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
       if (head[0] !== 0x50 || head[1] !== 0x4B) throw new Error('это не документ Word .docx');
       await window.RedactLimits.preflight(buf, JSZip);
       const zip = await JSZip.loadAsync(buf);
-      DS.fileName = file.name;
-      DS.buffer = buf;
-      DS.seed = A.randomSeed();
-      DS.types = {};
-      DS.skip = new Set();
-      DS.cutManual = new Map();
-      DS.cut = new Set();
-      DS.analysis = null;
-      $('dFactor').value = A.factorFromSeed(A.randomSeed());
-      $('dShift').value = A.shiftFromSeed(A.randomSeed());
-      DS.analysis = await D.analyzeDocx(zip, opts());
+      const seed=A.randomSeed(), factor=A.factorFromSeed(A.randomSeed()), shiftDays=A.shiftFromSeed(A.randomSeed());
+      const analysis=await D.analyzeDocx(zip, { ...opts(), seed, factor, shiftDays, types:{}, skip:[], cut:[] });
+      if(revision!==docRevision) return;
+      Object.assign(DS, { fileName:file.name, buffer:buf, seed, analysis, types:{}, skip:new Set(), cutManual:new Map(), cut:new Set() });
+      $('dFactor').value=factor;
+      $('dShift').value=shiftDays;
       $('dFileInfo').innerHTML = `${icon('file-text', 'i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size / 1024).toFixed(0)} КБ · абзацев с текстом: ${DS.analysis.info.paragraphs.toLocaleString('ru-RU')}</span>`;
       $('dClearRow').classList.remove('hidden');
       ['d2', 'd3'].forEach(id => $(id).classList.remove('hidden'));
       replan();
     } catch (e) {
-      $('dFileInfo').textContent = '';
-      toast('Не удалось прочитать документ: ' + e.message, 7000, 'error');
+      if(revision===docRevision) {
+        const message='Не удалось прочитать «'+file.name+'»: '+e.message;
+        error=DS.analysis ? message+' Предыдущий файл остался открыт.' : message;
+        toast(message,7000,'error');
+      }
+    } finally {
+      if(revision===docRevision) showDocLoading(null,error);
     }
   }
 
@@ -219,20 +228,23 @@
   // ---------- Выгрузка ----------
   const baseName = () => DS.fileName.replace(/\.[^.]+$/, '');
   $('btnDDownload').addEventListener('click', async () => {
-    if (!DS.analysis) return;
+    if (!DS.analysis || reading) return;
+    const revision=docRevision;
     const btn = $('btnDDownload');
     btn.disabled = true;
     try {
       const zip = await JSZip.loadAsync(DS.buffer);
+      if(revision!==docRevision) return;
       const { replaced } = await D.redactDocx(zip, {
         repl: DS.repl, clean: { revisions: $('dRevisions').checked, comments: $('dComments').checked, meta: $('dMeta').checked },
         cut: DS.cut, mode: cutMode(),
       });
       const blob = await zip.generateAsync({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE' });
+      if(revision!==docRevision) return;
       download(blob, baseName() + '_redact.docx');
       toast(`Заменено вхождений: ${replaced.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
     } catch (e) {
-      toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
+      if(revision===docRevision) toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });
 
@@ -248,7 +260,8 @@
     };
   }
   $('btnDKey').addEventListener('click', async () => {
-    if (!DS.analysis) return;
+    if (!DS.analysis || reading) return;
+    const revision=docRevision;
     const pass = $('dKeyPass').value, pass2 = $('dKeyPass2').value;
     if (pass && pass.length < 8) { toast('Не удалось сохранить ключ: пароль должен быть не короче 8 символов', 6000, 'error'); return; }
     if (pass !== pass2) { toast('Не удалось сохранить ключ: пароль и повтор не совпадают', 6000, 'error'); return; }
@@ -258,6 +271,7 @@
       const key = buildKey();
       if (pass) {
         const env = await A.encryptKey(key, pass);
+        if(revision!==docRevision) return;
         download(new Blob([JSON.stringify(env)], { type: 'application/json' }), baseName() + '_KEY.redactkey');
         toast('Ключ сохранён и зашифрован паролем. Без пароля его не открыть — запомните или сохраните пароль отдельно', 6000);
       } else {
@@ -271,11 +285,12 @@
         ks.getCell(1, 1).value = 'redact-key';
         for (let i = 0, row = 2; i < json.length; i += 30000, row++) ks.getCell(row, 1).value = json.slice(i, i + 30000);
         const out = await wb.xlsx.writeBuffer();
+        if(revision!==docRevision) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), baseName() + '_KEY.xlsx');
         toast('Ключ соответствий сохранён без пароля. Храните его отдельно от документа', 5000);
       }
     } catch (e) {
-      toast('Не удалось сохранить ключ: ' + e.message, 7000, 'error');
+      if(revision===docRevision) toast('Не удалось сохранить ключ: ' + e.message, 7000, 'error');
     } finally { btn.disabled = false; }
   });
 
@@ -287,6 +302,8 @@
       confirm: 'Да, очистить',
     });
     if (!ok) return;
+    docRevision++;
+    showDocLoading();
     Object.assign(DS, { fileName: '', buffer: null, analysis: null, rows: [], repl: new Map(), keyPairs: [], cutManual: new Map(), cut: new Set(), ruleCut: new Set(), seed: '', types: {}, skip: new Set() });
     ['d2', 'd3', 'dClearRow'].forEach(id => $(id).classList.add('hidden'));
     for (const id of ['dFileInfo', 'dSummary', 'dTypes', 'dPreview', 'dWarnings', 'dStats']) $(id).innerHTML = '';

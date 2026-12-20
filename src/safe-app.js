@@ -480,32 +480,36 @@
     $(id).addEventListener('input',()=>{invalidate();sync();status('Подготовьте файлы после проверки настроек.');});
   }
   $('safeBuild').onclick=async()=>{
-    if($('safeBuild').disabled) return;
+    if($('safeBuild').disabled || ui.fileLoading()) return;
     invalidate();
-    const turn=revision, prepared=plan;
+    const turn=revision, load=ui.fileRevision(), prepared=plan;
     const secrets=$('safeSecrets').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
     const password=$('safePassword').value;
     preparing=true;sync();status('Проверяем готовый файл .xlsx…');
     try {
       const bytes=await SafeXlsx.write(prepared.approved);
       await SafeXlsx.verify(bytes,prepared.approved,secrets,[...prepared.originals.keys()],prepared.transformedDates);
-      if(turn!==revision) return;
+      if(turn!==revision || load!==ui.fileRevision()) return;
       const key=await SafeKey.seal(prepared.recovery,bytes,password);
       RedactLimits.checkFile(new Blob([key]).size);
-      if(turn!==revision) return;
+      if(turn!==revision || load!==ui.fileRevision()) return;
       exported={bytes,key,baseName:ui.baseName()};
       $('safeSave').disabled=$('safeSaveKey').disabled=false;
       status('Проверка пройдена. Скачайте файл .xlsx и отдельный ключ.');
     } catch(error) {
-      if(turn===revision) showVerificationError(error,prepared);
+      if(turn===revision && load===ui.fileRevision()) showVerificationError(error,prepared);
     } finally {
-      if(turn===revision) {preparing=false;sync();}
+      if(turn===revision) {
+        preparing=false;
+        if(load!==ui.fileRevision()) status('Подготовьте файлы после проверки настроек.');
+        sync();
+      }
     }
   };
-  $('safeSave').onclick=()=>exported && download(
+  $('safeSave').onclick=()=>!ui.fileLoading() && exported && download(
     new Blob([exported.bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),
     exported.baseName+'_redact_AI.xlsx');
-  $('safeSaveKey').onclick=()=>exported && download(
+  $('safeSaveKey').onclick=()=>!ui.fileLoading() && exported && download(
     new Blob([exported.key],{type:'application/json'}),
     exported.baseName+'_KEY_AI.redactkey');
 })();

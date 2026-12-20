@@ -125,6 +125,124 @@ async def main():
    }''',list((root/f'tests/fixtures/biff5-cp{cp}.xls').read_bytes()))
    assert values==['ООО "Вересков"','000154'],values
   result['worker_codepages']=[1251,866]
+  # Hold browser reads explicitly so the first selected file completes last.
+  await page.evaluate("""() => {
+    window.heldReads = new Map();
+    for (const method of ['arrayBuffer', 'text']) {
+      const read = File.prototype[method];
+      File.prototype[method] = async function (...args) {
+        const bytes = await read.apply(this, args);
+        if (!this.name.startsWith('slow-')) return bytes;
+        await new Promise(resolve => heldReads.set(this.name, resolve));
+        return bytes;
+      };
+    }
+  }""")
+  async def upload(selector, name, data):
+   await page.locator(selector).set_input_files({'name':name,'mimeType':'application/octet-stream','buffer':data})
+  async def active(info, name):
+   await page.wait_for_function("args => document.querySelector(args[0]+' b')?.textContent === args[1]",arg=[info,name])
+  async def hold(selector, name, data):
+   await upload(selector,name,data)
+   await page.wait_for_function("name => heldReads.has(name)",arg=name)
+  async def release(name):
+   await page.evaluate("""async name => {
+     heldReads.get(name)();
+     heldReads.delete(name);
+     await new Promise(resolve => setTimeout(resolve,0));
+   }""",name)
+
+  first=fixture.encode()
+  last=fixture.replace('Вересков','Последний').encode()
+  await page.locator('#tabRedact').click()
+  await upload('#file','previous.csv',first)
+  await active('#fileInfo','previous.csv')
+  await page.locator('#btnAll').click()
+  await page.locator('#btnPrepareAI').click()
+  await page.locator('#safeReview').wait_for()
+  old_preview=await page.locator('#previewTable').inner_text()
+  await upload('#file','broken.xlsx',b'broken workbook')
+  await page.locator('#toast').filter(has_text='broken.xlsx').wait_for()
+  await active('#fileInfo','previous.csv')
+  assert await page.locator('#previewTable').inner_text()==old_preview
+  assert await page.locator('#safeReview').is_visible()
+  async with page.expect_download() as downloaded:
+   await page.locator('#btnDownload').click()
+  assert (await downloaded.value).suggested_filename=='previous_redact.csv'
+  await hold('#file','slow-older.csv',first)
+  assert await page.locator('#step4').evaluate('el => el.inert')
+  assert await page.locator('#modeSafe').evaluate('el => el.inert')
+  await active('#fileInfo','previous.csv')
+  await upload('#file','latest.csv',last)
+  await active('#fileInfo','latest.csv')
+  await release('slow-older.csv')
+  await active('#fileInfo','latest.csv')
+  assert not await page.locator('#step4').evaluate('el => el.inert')
+  assert 'Последний' in await page.locator('#colsTable').inner_text()
+  await hold('#file','slow-valid.csv',first)
+  await upload('#file','latest-broken.xlsx',b'invalid zip')
+  await page.locator('#fileLoadStatus').filter(has_text='latest-broken.xlsx').wait_for()
+  await release('slow-valid.csv')
+  await active('#fileInfo','latest.csv')
+  assert not await page.locator('#step4').evaluate('el => el.inert')
+
+  def docx(label):
+   from io import BytesIO
+   from zipfile import ZipFile
+   buffer=BytesIO()
+   with ZipFile(buffer,'w') as archive:
+    archive.writestr('word/document.xml',f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{label}</w:t></w:r></w:p></w:body></w:document>')
+   return buffer.getvalue()
+
+  await page.locator('#tabDoc').click()
+  await upload('#dFile','previous.docx',docx('ООО «Вересков»'))
+  await active('#dFileInfo','previous.docx')
+  await upload('#dFile','broken.docx',b'broken document')
+  await page.locator('#toast').filter(has_text='broken.docx').wait_for()
+  await active('#dFileInfo','previous.docx')
+  async with page.expect_download() as downloaded:
+   await page.locator('#btnDDownload').click()
+  assert (await downloaded.value).suggested_filename=='previous_redact.docx'
+  await hold('#dFile','slow-older.docx',docx('ООО «Старый»'))
+  assert await page.locator('#d3').evaluate('el => el.inert')
+  await upload('#dFile','latest.docx',docx('ООО «Последний»'))
+  await active('#dFileInfo','latest.docx')
+  await release('slow-older.docx')
+  await active('#dFileInfo','latest.docx')
+  assert 'Последний' in await page.locator('#dFound').inner_text()
+  assert not await page.locator('#d3').evaluate('el => el.inert')
+
+  await page.locator('#tabRestore').click()
+  original_key=(artifacts/'key.xlsx').read_bytes()
+  anonymous=(artifacts/'anonymous.csv').read_bytes()
+  await upload('#rFile','previous.csv',anonymous)
+  await upload('#rKey','previous_KEY.xlsx',original_key)
+  await active('#rFileInfo','previous.csv')
+  await active('#rKeyInfo','previous_KEY.xlsx')
+  await page.locator('#r3').wait_for()
+  for selector,name in (('#rFile','broken.xlsx'),('#rKey','broken_KEY.xlsx')):
+   await upload(selector,name,b'invalid zip')
+   await page.locator('#rLoadStatus').filter(has_text=name).wait_for()
+   await active('#rFileInfo','previous.csv')
+   await active('#rKeyInfo','previous_KEY.xlsx')
+   assert await page.locator('#r3').is_visible()
+  async with page.expect_download() as downloaded:
+   await page.locator('#btnRestore').click()
+  assert (await downloaded.value).suggested_filename=='previous_restored.csv'
+  await hold('#rFile','slow-restore.csv',first)
+  await hold('#rKey','slow-older_KEY.xlsx',original_key)
+  assert await page.locator('#r3').evaluate('el => el.inert')
+  await upload('#rFile','latest_restore.csv',anonymous)
+  await upload('#rKey','latest_KEY.xlsx',original_key)
+  await active('#rFileInfo','latest_restore.csv')
+  await active('#rKeyInfo','latest_KEY.xlsx')
+  await release('slow-restore.csv')
+  await release('slow-older_KEY.xlsx')
+  await active('#rFileInfo','latest_restore.csv')
+  await active('#rKeyInfo','latest_KEY.xlsx')
+  assert not await page.locator('#r3').evaluate('el => el.inert')
+  result['transactional_file_replacement']=True
+
   result.update(errors=errors,network_requests=[x for x in requests if x.startswith(('http:','https:'))],offline=True)
   await page.screenshot(path=str(artifacts/'offline.png'),full_page=True)
   (artifacts/'browser-results.json').write_text(json.dumps(result,ensure_ascii=False,indent=2));print(json.dumps(result,ensure_ascii=False))

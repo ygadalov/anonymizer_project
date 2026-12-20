@@ -65,7 +65,7 @@ with sync_playwright() as pw:
       return Array.from(await w.xlsx.writeBuffer());
     }""")
     upload("#file","broken.xlsx",b"broken")
-    page.wait_for_function("document.querySelector('#fileInfo').textContent.includes('Не удалось прочитать')")
+    page.wait_for_function("document.querySelector('#fileLoadStatus').textContent.includes('Не удалось прочитать')")
     upload("#file","ДЗ_30.09.2026.xlsx",bytes(source))
     page.locator("#colsTable tr").first.wait_for()
     change("#seed","synthetic fixed test seed")
@@ -299,7 +299,7 @@ with sync_playwright() as pw:
     assert page.locator("#rPassRow").is_hidden()
     assert page.locator("#btnRClear").is_visible()
     upload("#rFile","wrong.csv",b"data\n123")
-    assert "формате .xlsx" in page.locator("#rPairStatus").inner_text()
+    page.locator("#rPairStatus").filter(has_text="формате .xlsx").wait_for()
     assert page.locator("#rPassRow").is_hidden()
     upload("#rFile","ДЗ_30.09.2026_redact_AI.xlsx",external)
     page.locator("#rPass").fill(password)
@@ -372,7 +372,11 @@ with sync_playwright() as pw:
         value=edited[field]
         edited[field]=("B" if value[0]=="A" else "A")+value[1:]
         reject_recovery(external,json.dumps(edited).encode(),password)
-    reject_recovery(external[:-1]+bytes([external[-1]^1]),key,password)
+    upload("#rFile","Broken-export.xlsx",external[:-1]+bytes([external[-1]^1]))
+    page.locator("#rLoadStatus").filter(has_text="Не удалось прочитать файл").wait_for()
+    assert "Export.xlsx" in page.locator("#rFileInfo").inner_text()
+    assert page.locator("#rAIResult").is_hidden()
+    assert page.evaluate("window.recoveryWrites")==0
     foreign=page.evaluate("""async ([bytes,phrase])=>SafeKey.seal({version:2,sheets:[]},Uint8Array.from(bytes),phrase)""",
                           [list(external+b"x"),password])
     reject_recovery(external,foreign.encode(),password)

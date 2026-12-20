@@ -12,8 +12,18 @@
     actions: {}, result: null,
     sheetActions: new Map(),   // действия, изменённые вручную, по листам: имя → { headerRow, actions }
   };
-  let selectedFile, selectedKey, loadedFile, aiRestore;
-  let pairRevision=0, keyRevision=0;
+  let selectedFile, selectedKey, aiRestore;
+  let pairRevision=0, fileRevision=0, keyRevision=0, loadRevision=0;
+  let readingFile, readingKey, fileLoadError='', keyLoadError='';
+  const reading=()=>Boolean(readingFile || readingKey);
+  function showRestoreLoading() {
+    $('rLoadStatus').textContent=[
+      readingFile ? 'Читаем файл «'+readingFile.name+'»…' : fileLoadError,
+      readingKey ? 'Читаем ключ «'+readingKey.name+'»…' : keyLoadError,
+    ].filter(Boolean).join(' ');
+    for(const id of ['rPassRow','r2','r3','rAIResult']) $(id).inert=reading();
+    $('rAIOptions').inert=reading() || $('rAIDownload').disabled;
+  }
   const pairStatus = text => { $('rPairStatus').textContent = text; };
   const curName = () => R.kind === 'xlsx' && R.wb ? R.wb.worksheets[R.sheetIndex].name : null;
   // лист есть в ключе — он был обезличен вместе с книгой и восстанавливается полностью
@@ -90,29 +100,19 @@
     const encrypted=selectedKey && (ai?!aiRestore:!R.prep);
     $('rPassRow').classList.toggle('hidden',!selectedFile||!encrypted||mismatched);
     if(mismatched) { pairStatus('Для этого ключа выберите выгрузку в формате .xlsx.');return; }
-    if(!selectedFile||!selectedKey||ai||!R.prep) return;
-    if(loadedFile===selectedFile) setup(true);
-    else prepareInternal(selectedFile,pairRevision);
+    if(selectedFile && selectedKey && !ai && R.prep) setup(true);
   }
 
-  function loadData(file) {
-    resetPair();
-    selectedFile=loadedFile=null;
-    Object.assign(R,{kind:null,buffer:null,wb:null,grid:null,an:null,docParts:null,notes:[],result:null});
-    $('rFileInfo').textContent='';
-    try {
-      window.RedactLimits.checkFile(file.size);
-      selectedFile=file;
-      $('rFileInfo').innerHTML = `${icon(ext(file.name)==='docx'?'file-text':'file-spreadsheet','i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size/1024).toFixed(0)} КБ</span>`;
-      syncPair();
-    } catch (e) { syncPair();pairStatus('Не удалось прочитать файл: '+e.message); }
-  }
-
-  async function prepareInternal(file,revision) {
-    pairStatus('Читаем файл…');
+  async function loadData(file) {
+    const revision=++fileRevision;
+    loadRevision++;
+    readingFile=file;
+    fileLoadError='';
+    showRestoreLoading();
     try {
       window.RedactLimits.checkFile(file.size);
       const buf = await file.arrayBuffer();
+      if(revision!==fileRevision) return;
       const e = ext(file.name);
       const docx = e === 'docx';
       const xls = !docx && window.RedactXls.isXls(buf, file.name);
@@ -140,25 +140,32 @@
         await data.wb.xlsx.load(data.buffer);
         if (!data.wb.worksheets.length) throw new Error('в книге нет листов');
       }
-      if(revision!==pairRevision) return;
-      Object.assign(R,data);
-      loadedFile=file;
-      R.sheetActions = new Map();
-      if (R.wb) {
-        R.sheetIndex = pickSheet();
-        R.grid = A.gridFromWorksheet(R.wb.worksheets[R.sheetIndex]);
+      if(revision!==fileRevision) return;
+      if(data.wb) {
+        data.sheetIndex=pickSheet(data.wb,R.key);
+        data.grid=A.gridFromWorksheet(data.wb.worksheets[data.sheetIndex]);
       }
-      if(!docx) renderSheetOptions();
-      setup(true);
-      pairStatus('');
+      resetPair();
+      selectedFile=file;
+      Object.assign(R,data,{sheetActions:new Map(),actions:{},result:null});
+      $('rFileInfo').innerHTML = `${icon(docx?'file-text':'file-spreadsheet','i i20')}<b>${esc(file.name)}</b><span class="muted">${(file.size/1024).toFixed(0)} КБ</span>`;
+      syncPair();
     } catch (e) {
-      if(revision===pairRevision) pairStatus('Не удалось прочитать файл: '+e.message);
+      if(revision===fileRevision) {
+        fileLoadError='Не удалось прочитать файл «'+file.name+'»: '+e.message;
+        if(selectedFile) fileLoadError+=' Предыдущий файл остался открыт.';
+      }
+    } finally {
+      if(revision===fileRevision) {
+        readingFile=null;
+        showRestoreLoading();
+      }
     }
   }
   // первый лист из ключа, если он есть в файле; иначе самый большой
-  function pickSheet() {
-    const wss = R.wb.worksheets;
-    const names = R.key ? (R.key.sheets || []).map(x => x.name).concat(R.key.sheet ? [R.key.sheet] : []) : [];
+  function pickSheet(wb,key) {
+    const wss = wb.worksheets;
+    const names = key ? (key.sheets || []).map(x => x.name).concat(key.sheet ? [key.sheet] : []) : [];
     for (const n of names) {
       const i = wss.findIndex(ws => ws.name === n);
       if (i >= 0) return i;
@@ -169,13 +176,11 @@
   }
 
   async function loadKey(file) {
-    resetPair();
     const revision=++keyRevision;
-    selectedKey=null;
-    R.key=R.prep=null;
-    syncPair();
-    $('rKeyInfo').textContent = 'Читаем ключ…';
-    $('rClearRow').classList.remove('hidden');
+    loadRevision++;
+    readingKey=file;
+    keyLoadError='';
+    showRestoreLoading();
     try {
       window.RedactLimits.checkFile(file.size);
       const e = ext(file.name);
@@ -205,6 +210,8 @@
         if(revision!==keyRevision) return;
         const ai=SafeKey.isEnvelope(key);
         if(ai || key?.kind==='redact-key-encrypted') {
+          resetPair();
+          R.key=R.prep=null;
           selectedKey={kind:ai?'ai':'internal',envelope:ai?text:key};
           R.keyName=file.name;
           R.keyNotes=[];
@@ -215,16 +222,17 @@
       }
       if(revision!==keyRevision) return;
       if(key?.kind!=='redact-key') throw new Error('это не ключ Redact');
-      selectedKey={kind:'internal'};
-      R.keyName=file.name;
-      R.keyNotes=notes;
-      setKey(key,false);
+      setKey(key,false,file.name,notes,true);
     } catch (e) {
-      if(revision!==keyRevision) return;
-      selectedKey=null;
-      $('rKeyInfo').textContent = '';
-      syncPair();
-      pairStatus('Не удалось прочитать ключ: '+e.message);
+      if(revision===keyRevision) {
+        keyLoadError='Не удалось прочитать ключ «'+file.name+'»: '+e.message;
+        if(selectedKey) keyLoadError+=' Предыдущий ключ остался выбран.';
+      }
+    } finally {
+      if(revision===keyRevision) {
+        readingKey=null;
+        showRestoreLoading();
+      }
     }
   }
 
@@ -232,7 +240,12 @@
   function clearRestore() {
     resetPair();
     keyRevision++;
-    selectedFile=selectedKey=loadedFile=null;
+    fileRevision++;
+    loadRevision++;
+    readingFile=readingKey=null;
+    fileLoadError=keyLoadError='';
+    showRestoreLoading();
+    selectedFile=selectedKey=null;
     Object.assign(R, {
       fileName: '', kind: null, buffer: null, wb: null, csv: null, sheetIndex: 0, grid: null, an: null, notes: [],
       key: null, keyName: '', keyNotes: [], prep: null, actions: {}, result: null,
@@ -257,12 +270,12 @@
   async function unlock() {
     const btn = $('btnUnlock');
     const pass=$('rPass').value;
-    if(!selectedFile||!selectedKey?.envelope||btn.disabled||$('rPassRow').classList.contains('hidden')) return;
+    if(reading()||!selectedFile||!selectedKey?.envelope||btn.disabled||$('rPassRow').classList.contains('hidden')) return;
     if(!pass) { pairStatus('Введите пароль ключа.');$('rPass').focus();return; }
-    const revision=pairRevision;
+    const revision=pairRevision, load=loadRevision;
     const {kind,envelope}=selectedKey;
     const file=selectedFile;
-    const isCurrent=()=>revision===pairRevision && pass===$('rPass').value;
+    const isCurrent=()=>revision===pairRevision && load===loadRevision && pass===$('rPass').value;
     btn.disabled = true;
     pairStatus('Открываем ключ…');
     try {
@@ -285,7 +298,6 @@
         if(!isCurrent()) return;
         pairStatus('');
         setKey(key,true);
-        selectedKey={kind:'internal'};
       }
       $('rPass').value='';
       showPassword(false);
@@ -386,8 +398,8 @@
   });
   $('rAIDownload').addEventListener('click',async ()=>{
     const btn=$('rAIDownload');
-    if(!aiRestore||btn.disabled) return;
-    const revision=pairRevision;
+    if(reading()||!aiRestore||btn.disabled) return;
+    const revision=pairRevision, load=loadRevision;
     btn.disabled=true;
     $('rAIOptions').inert=true;
     try {
@@ -401,29 +413,26 @@
         }
       }
       const data=await restored.xlsx.writeBuffer();
-      if(revision===pairRevision)
+      if(revision===pairRevision && load===loadRevision)
         download(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Restored.xlsx');
     } catch (e) {
-      if(revision===pairRevision) toast('Не удалось сохранить файл: '+e.message,7000,'error');
+      if(revision===pairRevision && load===loadRevision) toast('Не удалось сохранить файл: '+e.message,7000,'error');
     } finally {
-      if(revision===pairRevision) {btn.disabled=false;$('rAIOptions').inert=false;}
+      if(revision===pairRevision) {btn.disabled=false;showRestoreLoading();}
     }
   });
 
-  function setKey(key,locked) {
+  function setKey(key,locked,name=R.keyName,notes=R.keyNotes,replacing=false) {
     const prep=A.prepareRestore(key);
-    $('rClearRow').classList.remove('hidden');
-    R.key = key;
-    R.prep = prep;
-    R.sheetActions = new Map(); // действия по умолчанию зависят от ключа
     const pairs = (key.dictionaries || []).reduce((n, d) => n + d.pairs.length, 0);
+    const sheetIndex=R.wb ? pickSheet(R.wb,key) : R.sheetIndex;
+    const grid=sheetIndex===R.sheetIndex ? R.grid : A.gridFromWorksheet(R.wb.worksheets[sheetIndex]);
+    if(replacing) resetPair();
+    selectedKey={kind:'internal'};
+    Object.assign(R,{key,prep,keyName:name,keyNotes:notes,sheetIndex,grid,sheetActions:new Map()});
+    $('rClearRow').classList.remove('hidden');
     $('rKeyInfo').innerHTML = `${icon(locked ? 'lock-open' : 'key-round', 'i i20')}<b>${esc(R.keyName)}</b>` +
       `<span class="muted">Внутренний файл · ${key.sourceFile ? `для «${esc(key.sourceFile)}» · ` : ''}замен в ключе: ${pairs.toLocaleString('ru-RU')} · коэффициент ${esc(key.factor)} · сдвиг дат ${esc(key.shiftDays)} дн.</span>`;
-    // если файл уже загружен, а лист из ключа другой — переключаемся на лист из ключа
-    if (R.kind === 'xlsx' && R.wb) {
-      const i = pickSheet();
-      if (i !== R.sheetIndex) { R.sheetIndex = i; $('rSheet').value = String(i); R.grid = A.gridFromWorksheet(R.wb.worksheets[i]); }
-    }
     syncPair();
   }
 
@@ -585,20 +594,21 @@
 
   // ---------- Выгрузка ----------
   $('btnRestore').addEventListener('click', async () => {
-    const revision=pairRevision;
+    if(reading()) return;
+    const revision=pairRevision, load=loadRevision;
     if (R.kind === 'docx' && R.prep && R.docParts) {
       const btn = $('btnRestore');
       btn.disabled = true;
       try {
         const zip = await JSZip.loadAsync(R.buffer);
-        if(revision!==pairRevision) return;
+        if(revision!==pairRevision || load!==loadRevision) return;
         const { restored } = await window.RedactDocx.restoreDocx(zip, backMap());
         const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        if(revision!==pairRevision) return;
+        if(revision!==pairRevision || load!==loadRevision) return;
         download(blob, R.fileName.replace(/\.[^.]+$/, '').replace(/_redact$/, '') + '_restored.docx');
         toast(`Восстановлено вхождений: ${restored.toLocaleString('ru-RU')}. Документ сохранён в «Загрузки»`);
       } catch (e) {
-        if(revision===pairRevision) toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
+        if(revision===pairRevision && load===loadRevision) toast('Не удалось сохранить документ: ' + e.message, 7000, 'error');
       } finally { if(revision===pairRevision) btn.disabled = false; }
       return;
     }
@@ -611,12 +621,12 @@
       let total = R.result.stats.restored;
       if (R.kind === 'csv') {
         const blob = await A.verifiedCsvBlob(R.grid, R.result.changes, R.csv.delim, R.csv.decSep);
-        if(revision!==pairRevision) return;
+        if(revision!==pairRevision || load!==loadRevision) return;
         download(blob, base + '.csv');
       } else {
         const wb = new ExcelJS.Workbook();
         await wb.xlsx.load(R.buffer);
-        if(revision!==pairRevision) return;
+        if(revision!==pairRevision || load!==loadRevision) return;
         wb.worksheets.forEach((ws, i) => {
           if (i === R.sheetIndex) { A.applyToWorksheet(ws, R.result.changes); return; }
           const g = A.gridFromWorksheet(ws);
@@ -643,12 +653,12 @@
         wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
         if (!wb._themes || !Object.keys(wb._themes).length) wb._themes = undefined;
         const out = await wb.xlsx.writeBuffer();
-        if(revision!==pairRevision) return;
+        if(revision!==pairRevision || load!==loadRevision) return;
         download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), base + '.xlsx');
       }
       toast(`Восстановлено значений: ${total.toLocaleString('ru-RU')}. Файл сохранён в «Загрузки»`);
     } catch (e) {
-      if(revision===pairRevision) toast('Не удалось сохранить файл: ' + e.message, 7000, 'error');
+      if(revision===pairRevision && load===loadRevision) toast('Не удалось сохранить файл: ' + e.message, 7000, 'error');
     } finally { if(revision===pairRevision) btn.disabled = false; }
   });
 })();

@@ -93,6 +93,7 @@
       <span class="small muted">Поддерживаются .xlsx, .xlsm, .xls (Excel 97–2003) и .csv.</span>
     </label>
     <div id="fileInfo" class="small"></div>
+      <div id="fileLoadStatus" class="small muted" role="status"></div>
     <div class="row-controls settings-line">
       <label class="btn secondary"><svg class="i i20" aria-hidden="true"><use href="#i-folder-open"></use></svg>Загрузить настройки<input type="file" id="profileFile1" accept=".json,application/json" hidden></label>
       <button class="info-tip" type="button" aria-label="О файле настроек"><svg class="i" aria-hidden="true"><use href="#i-info"></use></svg><span class="info-bubble" role="tooltip">Файл настроек (JSON) — методы по порядку листов и столбцов, строка заголовков и флажки. Имена листов, заголовки и секретная фраза в JSON не записываются. Сохраняется кнопкой «Сохранить настройки» на шаге 2. Загрузить его можно до или после файла с данными.</span></button>
@@ -249,6 +250,7 @@
         <span class="small muted">Документы Word .docx. Файл .doc (Word 97–2003) сначала сохраните в Word как .docx.</span>
       </label>
       <div id="dFileInfo" class="small file-info"></div>
+      <div id="dLoadStatus" class="small muted" role="status"></div>
       <div class="row-controls settings-line hidden" id="dClearRow">
         <span class="spacer"></span>
         <button class="btn danger" id="btnDClear" title="Убрать документ и найденное, чтобы начать с другим документом"><svg class="i i20" aria-hidden="true"><use href="#i-eraser"></use></svg>Очистить</button>
@@ -380,6 +382,7 @@
           </div>
         </div>
       </div>
+      <div id="rLoadStatus" class="small muted" role="status"></div>
       <p id="rPairStatus" class="small muted" role="status"></p>
     </section>
 
