@@ -20,6 +20,18 @@ with sync_playwright() as pw:
     def upload(selector, name, data):
         page.locator(selector).set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=data))
 
+    def fill_restore_password(value):
+        # Finishing the file or key load resets the password, even if the row is already visible.
+        page.wait_for_function("""() => {
+            const row = document.querySelector('#rPassRow');
+            const unlock = document.querySelector('#btnUnlock');
+            return row && unlock && row.getClientRects().length > 0 &&
+                !row.closest('[inert]') && !unlock.disabled;
+        }""")
+        field = page.locator("#rPass")
+        field.fill(value)
+        assert field.input_value() == value, "The restore password was cleared after filling"
+
     def saved(selector, expected_name=None):
         with page.expect_download() as info:
             page.locator(selector).click()
@@ -380,7 +392,7 @@ with sync_playwright() as pw:
     page.locator("#rPairStatus").filter(has_text="формате .xlsx").wait_for()
     assert page.locator("#rPassRow").is_hidden()
     upload("#rFile","ДЗ_30.09.2026_redact_AI.xlsx",external)
-    page.locator("#rPass").fill(password)
+    fill_restore_password(password)
     restore_controls=[page.locator(selector).bounding_box() for selector in ("#rPass","#btnUnlock","#btnRClear")]
     assert len({control["y"] for control in restore_controls})==1
     desktop_viewport=page.viewport_size
@@ -469,7 +481,7 @@ with sync_playwright() as pw:
     def reject_recovery(book, envelope, phrase):
         upload("#rFile","Export.xlsx",book)
         upload("#rKey","Export.redactkey",envelope)
-        page.locator("#rPass").fill(phrase)
+        fill_restore_password(phrase)
         page.locator("#btnUnlock").click()
         page.wait_for_function("document.querySelector('#rPairStatus').textContent.includes('Проверьте')")
         assert page.locator("#rAIResult").is_hidden() and page.locator("#rAIOptions").is_hidden()
@@ -504,11 +516,11 @@ with sync_playwright() as pw:
     # Real v6.3-style encrypted key through the existing restore UI.
     upload("#rFile","internal.xlsx",internal)
     upload("#rKey","old-format.redactkey",legacy_key)
-    page.locator("#rPass").fill("wrong password")
+    fill_restore_password("wrong password")
     page.locator("#rPass").press("Enter")
     page.locator("#rPairStatus").filter(has_text="Не удалось открыть ключ").wait_for()
     assert page.locator("#rAIReply").is_hidden()
-    page.locator("#rPass").fill(legacy_password)
+    fill_restore_password(legacy_password)
     page.locator("#rPass").press("Enter")
     page.locator("#rAIReply").wait_for()
     page.locator("#rAIReplyInput").fill(f'Участник: {parity["name"]}. Сумма 1250.')
@@ -753,7 +765,7 @@ with sync_playwright() as pw:
     page.locator("#tabRestore").click()
     upload("#rFile","sample_redact_AI.xlsx",csv_export)
     upload("#rKey","sample_KEY_AI.redactkey",csv_key)
-    page.locator("#rPass").fill(password)
+    fill_restore_password(password)
     page.locator("#btnUnlock").click()
     page.locator("#rAIReplyInput").fill(f"Участник: {csv_alias}")
     page.locator("#rAIReplyReplace").click()
